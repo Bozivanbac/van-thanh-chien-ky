@@ -1,7 +1,6 @@
 /**
- * Vạn Thành Chiến Kỳ — an 81-settlement 3D kingdom-conquest strategy game.
- * Select a friendly fortress, enter its town plots to develop the garrison,
- * fields and pasture, then lead its armies across the shared-resource island.
+ * Vạn Thành Chiến Kỳ V2.0 — an 81-settlement 3D kingdom-conquest strategy game.
+ * Enhanced with Battle Sound Synthesizer, Auto-Save/Load State, and Smooth Controls.
  */
 
 import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -28,6 +27,7 @@ import { createMapRenderer } from './src/ui/mapRenderer.js';
 if (!window.THREE && Object.keys(ThreeBundle).length) window.THREE = ThreeBundle;
 
 let activeCleanup = null;
+const SAVE_STORAGE_KEY = 'van_thanh_chien_ky_save_v2';
 
 const DEFAULT_CONFIG = {
   backgroundColor: '#101a26',
@@ -47,6 +47,74 @@ const DEFAULT_CONFIG = {
   startingFood: 500,
   layout: Object.fromEntries(TERRITORY_SEEDS.map(({ id, x, y }) => [id, { x, y }]))
 };
+
+function showToastMessage(text, isWarning = false) {
+  const toast = document.getElementById('vtc-toast');
+  if (!toast) return;
+  toast.textContent = text;
+  toast.style.color = isWarning ? '#ffa8a8' : '#8ce99a';
+  toast.style.borderColor = isWarning ? 'rgba(255, 168, 168, 0.45)' : 'rgba(140, 233, 154, 0.4)';
+  toast.classList.add('show');
+  window.clearTimeout(toast._hideTimer);
+  toast._hideTimer = window.setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+function saveGameProgress(state, silent = false) {
+  try {
+    const snapshot = {
+      savedAt: Date.now(),
+      gold: state.gold,
+      wood: state.wood,
+      food: state.food,
+      elapsed: state.elapsed,
+      capitalProtected: state.capitalProtected,
+      territories: state.territories.map((t) => ({
+        id: t.id,
+        owner: t.owner,
+        troops: t.troops,
+        level: t.level,
+        guards: t.guards,
+        workers: t.workers ? { ...t.workers } : undefined,
+        buildings: t.buildings ? { ...t.buildings } : undefined
+      }))
+    };
+    localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(snapshot));
+    if (!silent) showToastMessage('Đã lưu tiến trình chiến dịch!');
+  } catch (e) {
+    console.warn('Không thể lưu game:', e);
+  }
+}
+
+function restoreGameProgress(state) {
+  try {
+    const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+    if (!raw) return false;
+    const snapshot = JSON.parse(raw);
+    if (!snapshot || !Array.isArray(snapshot.territories)) return false;
+
+    if (typeof snapshot.gold === 'number') state.gold = snapshot.gold;
+    if (typeof snapshot.wood === 'number') state.wood = snapshot.wood;
+    if (typeof snapshot.food === 'number') state.food = snapshot.food;
+    if (typeof snapshot.elapsed === 'number') state.elapsed = snapshot.elapsed;
+    if (typeof snapshot.capitalProtected === 'boolean') state.capitalProtected = snapshot.capitalProtected;
+
+    const savedMap = new Map(snapshot.territories.map((item) => [item.id, item]));
+    for (const territory of state.territories) {
+      const saved = savedMap.get(territory.id);
+      if (!saved) continue;
+      territory.owner = saved.owner;
+      territory.troops = saved.troops;
+      if (typeof saved.level === 'number') territory.level = saved.level;
+      if (typeof saved.guards === 'number') territory.guards = saved.guards;
+      if (saved.workers && territory.workers) Object.assign(territory.workers, saved.workers);
+      if (saved.buildings && territory.buildings) Object.assign(territory.buildings, saved.buildings);
+    }
+    return true;
+  } catch (e) {
+    console.warn('Không thể khôi phục bản lưu:', e);
+    return false;
+  }
+}
 
 function getRuntimeConfig(mode) {
   const supplied = window.gameConfig || {};
@@ -72,9 +140,48 @@ function run(mode) {
   const root = document.getElementById('game-root') || document.body;
   const config = getRuntimeConfig(currentMode);
   const state = createInitialState(config);
+
+  if (currentMode === 'play' && restoreGameProgress(state)) {
+    state.lastAction = {
+      type: 'restored',
+      message: 'Đã khôi phục tiến trình ván đấu trước đó.'
+    };
+    window.setTimeout(() => showToastMessage('Đã tải lại ván đấu đang chơi!'), 500);
+  }
+
   const renderer = createMapRenderer(root, state, config, currentMode);
   const canvas = renderer.canvas;
   const buttons = renderer.buttons;
+
+  // Kết nối thanh công cụ nổi V2.0 (Âm thanh / Lưu / Ván mới)
+  const soundBtn = document.getElementById('btn-vtc-sound');
+  const saveBtn = document.getElementById('btn-vtc-save');
+  const resetBtn = document.getElementById('btn-vtc-reset');
+
+  function syncSoundButtonUI() {
+    if (!soundBtn || !window.warAudio) return;
+    soundBtn.textContent = window.warAudio.enabled ? '🔊 Âm thanh' : '🔇 Đã tắt tiếng';
+  }
+  syncSoundButtonUI();
+
+  const handleSoundToggle = () => {
+    window.warAudio?.toggle();
+    syncSoundButtonUI();
+  };
+  const handleManualSave = () => {
+    if (currentMode === 'play') saveGameProgress(state, false);
+  };
+  const handleResetGame = () => {
+    if (window.confirm('Bạn có chắc muốn xóa bản lưu hiện tại và bắt đầu chinh phạt lại từ đầu không?')) {
+      localStorage.removeItem(SAVE_STORAGE_KEY);
+      run('play');
+      showToastMessage('Đã khởi tạo chiến dịch mới!');
+    }
+  };
+
+  soundBtn?.addEventListener('click', handleSoundToggle);
+  saveBtn?.addEventListener('click', handleManualSave);
+  resetBtn?.addEventListener('click', handleResetGame);
 
   let draggingId = null;
   let activePointerId = null;
@@ -117,6 +224,7 @@ function run(mode) {
       type: choosingSource ? 'choosing-source' : 'choose-source-cancelled',
       message: choosingSource ? 'Chạm một thành của bạn để chọn nguồn xuất quân.' : 'Đã hủy chọn nguồn xuất quân.'
     };
+    window.lib?.haptics?.play('tick');
     updateSourceButton();
     renderer.render();
   }
@@ -131,6 +239,7 @@ function run(mode) {
     const slider = buttons.troopSlider;
     slider.value = String(Math.max(Number(slider.min), Math.min(Number(slider.max), Number(slider.value) + delta)));
     handleTroopSliderInput();
+    window.lib?.haptics?.play('tick');
   }
 
   const handleTroopMinus = () => changeDeploymentCount(-1);
@@ -143,6 +252,7 @@ function run(mode) {
       : pendingDeployment.maxTroops;
     buttons.troopSlider.value = String(Math.max(1, Math.min(pendingDeployment.maxTroops, value)));
     handleTroopSliderInput();
+    window.lib?.haptics?.play('tick');
   }
 
   function closeDeployment(message = '') {
@@ -157,6 +267,7 @@ function run(mode) {
 
   function handleCancelDeployment() {
     closeDeployment('Đã hủy điều quân.');
+    window.lib?.haptics?.play('tick');
   }
 
   function handleConfirmDeployment() {
@@ -165,8 +276,12 @@ function run(mode) {
     const result = launchAttack(state, order.targetId, Number(buttons.troopSlider.value), order.sourceId);
     pendingDeployment = null;
     renderer.closeDeployment();
-    if (result.action === 'marching') window.lib?.haptics?.play('tap');
-    else window.lib?.haptics?.play('error');
+    if (result.action === 'marching') {
+      window.warAudio?.play('march');
+      if (navigator.vibrate) navigator.vibrate(18);
+    } else {
+      window.lib?.haptics?.play('error');
+    }
     if (result.action !== 'marching') state.lastAction = { type: result.action, message: result.message };
     renderer.render();
   }
@@ -233,7 +348,7 @@ function run(mode) {
         pendingFriendlyTap = null;
         state.pendingSourceId = null;
         const result = interactTerritory(state, id);
-        if (result.action === 'marching') window.lib?.haptics?.play('tap');
+        if (result.action === 'marching') window.warAudio?.play('march');
         else if (result.action === 'selected' || result.action === 'deselected') window.lib?.haptics?.play('tick');
         else window.lib?.haptics?.play('error');
         renderer.render();
@@ -282,8 +397,11 @@ function run(mode) {
       pendingDeployment = result;
       renderer.openDeployment(result);
       window.lib?.haptics?.play('tick');
-    } else if (result.action === 'marching') window.lib?.haptics?.play('tap');
-    else if (result.action === 'selected' || result.action === 'deselected') window.lib?.haptics?.play('tick');
+    } else if (result.action === 'marching') {
+      window.warAudio?.play('march');
+    } else if (result.action === 'selected' || result.action === 'deselected') {
+      window.lib?.haptics?.play('tick');
+    }
     renderer.render();
   }
 
@@ -293,6 +411,7 @@ function run(mode) {
     const result = upgradeCity(state, state.selectedSource);
     if (result.action === 'upgraded') {
       window.lib?.haptics?.play('success');
+      saveGameProgress(state, true);
     } else {
       state.lastAction = { type: result.action, message: result.message };
       window.lib?.haptics?.play('error');
@@ -340,8 +459,10 @@ function run(mode) {
   function handleBuildingUpgrade(type) {
     if (currentMode !== 'play' || !interiorCityId) return;
     const result = upgradeCityBuilding(state, interiorCityId, type);
-    if (result.action === 'building-upgraded') window.lib?.haptics?.play('success');
-    else {
+    if (result.action === 'building-upgraded') {
+      window.lib?.haptics?.play('success');
+      saveGameProgress(state, true);
+    } else {
       state.lastAction = { type: result.action, territoryId: interiorCityId, message: result.message };
       window.lib?.haptics?.play('error');
     }
@@ -503,61 +624,10 @@ function run(mode) {
   }
   window.addEventListener('keydown', handleKeyDown);
 
-  try {
-    window.lib?.showGameParameters?.({
-      name: 'Vạn Thành Chiến Kỳ',
-      params: {
-        'Màu lãnh thổ': {
-          key: 'playerColor',
-          type: 'color',
-          onChange: (value) => {
-            if (currentMode !== 'edit') return;
-            config.playerColor = value;
-            window.gameConfig.playerColor = value;
-            renderer.render();
-          }
-        },
-        'Vàng khởi điểm': {
-          key: 'startingGold',
-          type: 'slider', min: 0, max: 500, step: 25,
-          onChange: (value) => {
-            if (currentMode !== 'edit') return;
-            config.startingGold = value;
-            state.gold = value;
-            window.gameConfig.startingGold = value;
-            renderer.render();
-          }
-        },
-        'Gỗ khởi điểm': {
-          key: 'startingWood',
-          type: 'slider', min: 0, max: 500, step: 25,
-          onChange: (value) => {
-            if (currentMode !== 'edit') return;
-            config.startingWood = value;
-            state.wood = value;
-            window.gameConfig.startingWood = value;
-            renderer.render();
-          }
-        },
-        'Thức ăn khởi điểm': {
-          key: 'startingFood',
-          type: 'slider', min: 0, max: 2000, step: 50,
-          onChange: (value) => {
-            if (currentMode !== 'edit') return;
-            config.startingFood = value;
-            state.food = value;
-            window.gameConfig.startingFood = value;
-            renderer.render();
-          }
-        }
-      }
-    });
-  } catch (error) {
-    window.lib?.log?.(`Could not register game settings: ${error.message}`);
-  }
-
   let rafId = 0;
   let lastTime = performance.now();
+  let autoSaveAccumulator = 0;
+
   function loop(now) {
     const dt = Math.min((now - lastTime) / 1000, MAX_DT);
     lastTime = now;
@@ -565,10 +635,22 @@ function run(mode) {
       const previousAction = state.lastAction;
       const previousWinner = state.winner;
       advanceGame(state, dt);
+
       if (state.lastAction !== previousAction && state.lastAction?.type === 'capture') {
-        window.lib?.haptics?.play('success');
+        window.lib?.haptics?.play('capture');
+        saveGameProgress(state, true);
       }
-      if (!previousWinner && state.winner === 'player') window.lib?.haptics?.play('success');
+      if (!previousWinner && state.winner === 'player') {
+        window.lib?.haptics?.play('capture');
+        saveGameProgress(state, true);
+      }
+
+      // Tự động lưu ngầm mỗi 12 giây
+      autoSaveAccumulator += dt;
+      if (autoSaveAccumulator >= 12) {
+        autoSaveAccumulator = 0;
+        saveGameProgress(state, true);
+      }
     }
     renderer.render(dt);
     rafId = requestAnimationFrame(loop);
@@ -578,6 +660,9 @@ function run(mode) {
   activeCleanup = () => {
     clearPendingFriendlyTap();
     cancelAnimationFrame(rafId);
+    soundBtn?.removeEventListener('click', handleSoundToggle);
+    saveBtn?.removeEventListener('click', handleManualSave);
+    resetBtn?.removeEventListener('click', handleResetGame);
     canvas.removeEventListener('pointerdown', handlePointerDown);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', handlePointerUp);

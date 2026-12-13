@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V3.2 — City Popover & Single Capital Entrance.
+ * Vạn Thành Chiến Kỳ V3.0 — Enhanced Fortress & Estate Management.
  */
 
 import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -209,48 +209,33 @@ function run(mode) {
   function updateAttackModeUI() {
     buttons.attackMode.classList.toggle('active', attackModeActive);
     buttons.attackMode.setAttribute('aria-pressed', String(attackModeActive));
+    const hint = buttons.attackMode.querySelector('span');
+    if (hint) {
+      hint.textContent = attackModeActive ? 'Chạm thành địch!' : 'Chọn mục tiêu';
+    }
   }
 
-  /* Nút TẤN CÔNG / XUẤT QUÂN ngay trong Popup của thành đang chọn */
-  function handleAttackModeAction() {
+  /* Nút Tab TẤN CÔNG: Bật/tắt chế độ chọn mục tiêu xuất quân */
+  function handleAttackModeToggle() {
     if (currentMode !== 'play') return;
-    const inspectedId = renderer.getInspectedCityId();
-    const inspectedCity = state.territories.find((entry) => entry.id === inspectedId);
-    if (!inspectedCity) return;
-
-    // Nếu đang xem thành địch -> mở thẳng bảng điều quân tấn công thành đó
-    if (inspectedCity.owner !== PLAYER_FACTION) {
-      const result = interactTerritory(state, inspectedCity.id);
-      if (result.action === 'confirm-attack') {
-        pendingDeployment = result;
-        renderer.closeCityPopover();
-        renderer.openDeployment(result);
-        window.lib?.haptics?.play('tick');
-      } else {
-        window.lib?.haptics?.play('error');
-      }
-      renderer.render();
-      return;
-    }
-
-    // Nếu đang xem thành của ta -> bật chế độ chọn mục tiêu trên bản đồ
+    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    if (!source || source.owner !== PLAYER_FACTION) return;
     attackModeActive = !attackModeActive;
     state.sourceSelectionExplicit = attackModeActive;
     state.lastAction = {
       type: attackModeActive ? 'attack-ready' : 'attack-cancelled',
       message: attackModeActive
-        ? `Xuất quân từ ${inspectedCity.name}: Chạm thành địch để đánh hoặc thành đồng minh để chi viện!`
+        ? `Chế độ xuất quân từ ${source.name}: Chạm vào thành địch để tấn công hoặc thành đồng minh để chi viện!`
         : 'Đã tắt chế độ chọn mục tiêu.'
     };
-    if (attackModeActive) renderer.closeCityPopover();
     window.lib?.haptics?.play('tick');
     updateAttackModeUI();
     renderer.render();
   }
-  buttons.attackMode.addEventListener('click', handleAttackModeAction);
+  buttons.attackMode.addEventListener('click', handleAttackModeToggle);
   updateAttackModeUI();
 
-  /* Bật/tắt thanh đồn canh trong popup thành */
+  /* Nút Tab ĐỒN CANH & Điều lính đồn canh nhanh ngoài bản đồ */
   function handleToggleGuardBar() {
     const bar = root.querySelector('[data-field="quickGuardBar"]');
     if (!bar) return;
@@ -261,10 +246,8 @@ function run(mode) {
   buttons.toggleGuardBar.addEventListener('click', handleToggleGuardBar);
 
   function handleMapGuardAdjust(delta) {
-    if (currentMode !== 'play') return;
-    const targetCityId = renderer.getInspectedCityId() || state.selectedSource;
-    if (!targetCityId) return;
-    const result = assignCityGuard(state, targetCityId, delta);
+    if (currentMode !== 'play' || !state.selectedSource) return;
+    const result = assignCityGuard(state, state.selectedSource, delta);
     if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
@@ -371,26 +354,38 @@ function run(mode) {
   buttons.capitalConfirm.addEventListener('click', handleCapitalConfirmAbandon);
 
   /* Chạm vào thành trên bản đồ:
-     - Nếu đang bật chế độ Xuất quân (attackModeActive) và chạm sang thành khác:
-       + Thành địch -> mở bảng điều quân đánh.
-       + Thành ta khác -> gửi quân chi viện.
-     - Bình thường: Chạm vào bất kỳ thành nào (thành ta hay địch) đều hiện Popup ngay tại thành đó
-       hiển thị chỉ số DEF + Số lính + Level thành + các nút điều khiển của thành đó! */
+     - Chạm thành ta: Chọn thành đó và mở ngay Tab hành động (Nâng cấp, Tấn công, Đồn canh, Vào thành).
+       (Nếu đang bật chế độ Tấn công và chạm sang thành ta khác -> Gửi viện binh).
+     - Chạm thành địch: Mở bảng điều quân tấn công ngay lập tức. */
   function runTerritoryAction(id) {
     const tappedCity = state.territories.find((territory) => territory.id === id);
     if (!tappedCity) return;
 
-    if (attackModeActive && state.selectedSource && state.selectedSource !== id) {
-      const result = interactTerritory(state, id);
+    if (tappedCity.owner === PLAYER_FACTION) {
+      if (attackModeActive && state.selectedSource && state.selectedSource !== id) {
+        const result = interactTerritory(state, id);
+        if (result.action === 'marching') {
+          window.warAudio?.play('march');
+          attackModeActive = false;
+          state.sourceSelectionExplicit = false;
+          updateAttackModeUI();
+        } else {
+          window.lib?.haptics?.play('error');
+        }
+        renderer.render();
+        return;
+      }
+
+      const selection = selectSourceTerritory(state, id);
       attackModeActive = false;
       state.sourceSelectionExplicit = false;
       updateAttackModeUI();
-      if (result.action === 'confirm-attack') {
-        pendingDeployment = result;
-        renderer.openDeployment(result);
+      if (selection.action === 'selected') {
+        state.lastAction = {
+          type: 'selected',
+          message: `Đã chọn ${tappedCity.name} · Bấm Nâng cấp, Tấn công, Đồn canh hoặc Vào thành.`
+        };
         window.lib?.haptics?.play('tick');
-      } else if (result.action === 'marching') {
-        window.warAudio?.play('march');
       } else {
         window.lib?.haptics?.play('error');
       }
@@ -398,18 +393,24 @@ function run(mode) {
       return;
     }
 
-    if (tappedCity.owner === PLAYER_FACTION) {
-      selectSourceTerritory(state, id);
+    const result = interactTerritory(state, id);
+    if (result.action === 'confirm-attack') {
+      pendingDeployment = result;
+      renderer.openDeployment(result);
+      window.lib?.haptics?.play('tick');
+    } else if (result.action === 'marching') {
+      window.warAudio?.play('march');
+    } else if (result.action === 'selected' || result.action === 'deselected') {
+      window.lib?.haptics?.play('tick');
+    } else {
+      window.lib?.haptics?.play('error');
     }
-    renderer.openCityPopover(id);
-    window.lib?.haptics?.play('tick');
     renderer.render();
   }
 
   function runUpgradeAction() {
     if (currentMode !== 'play') return;
-    const targetCityId = renderer.getInspectedCityId() || state.selectedSource;
-    const result = upgradeCity(state, targetCityId);
+    const result = upgradeCity(state, state.selectedSource);
     if (result.action === 'upgraded') {
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
@@ -435,17 +436,12 @@ function run(mode) {
   const handleHuntClick = () => runWorkerAction('food');
   const handleFarmClick = () => runWorkerAction('farm');
 
-  /* Nút to duy nhất ở góc dưới phải: Luôn đưa vào Thành Chính */
-  function handleEnterCapital() {
+  function handleEnterCity() {
     if (currentMode !== 'play') return;
-    const capital = state.territories.find((entry) => entry.id === STARTING_CITY_IDS.player);
-    if (!capital || capital.owner !== PLAYER_FACTION) {
-      showToastMessage('Thành chính hiện không thuộc quyền kiểm soát của bạn!', true);
-      window.lib?.haptics?.play('error');
-      return;
-    }
-    interiorCityId = capital.id;
-    renderer.openCityInterior(capital.id);
+    const city = state.territories.find((entry) => entry.id === state.selectedSource);
+    if (!city || city.owner !== PLAYER_FACTION) return;
+    interiorCityId = city.id;
+    renderer.openCityInterior(city.id);
     window.lib?.haptics?.play('tick');
     renderer.render();
   }
@@ -482,7 +478,7 @@ function run(mode) {
     renderer.render();
   }
 
-  buttons.enterCapital.addEventListener('click', handleEnterCapital);
+  buttons.enterCity.addEventListener('click', handleEnterCity);
   buttons.cityBack.addEventListener('click', handleCityBack);
   buttons.guardOut.addEventListener('click', () => handleCityGuard(1));
   buttons.guardIn.addEventListener('click', () => handleCityGuard(-1));
@@ -570,13 +566,8 @@ function run(mode) {
 
   function handlePointerUp(event) {
     if (event.pointerId !== activePointerId) return;
-    if (currentMode === 'play' && !isPanning && !pointerMoved) {
-      if (pendingCityId) {
-        runTerritoryAction(pendingCityId);
-      } else {
-        // Chạm ra vùng đất trống trên bản đồ -> đóng popup thành
-        renderer.closeCityPopover();
-      }
+    if (currentMode === 'play' && pendingCityId && !isPanning && !pointerMoved) {
+      runTerritoryAction(pendingCityId);
     }
     if (currentMode === 'edit' && draggingId) {
       const territory = state.territories.find((entry) => entry.id === draggingId);
@@ -656,7 +647,6 @@ function run(mode) {
       }
       attackModeActive = false;
       updateAttackModeUI();
-      renderer.closeCityPopover();
       state.selectedSource = STARTING_CITY_IDS.player;
       state.sourceSelectionExplicit = false;
       state.selectedTarget = null;
@@ -709,8 +699,7 @@ function run(mode) {
     window.removeEventListener('resize', handleViewportChange);
     window.removeEventListener('orientationchange', handleViewportChange);
     window.removeEventListener('keydown', handleKeyDown);
-    buttons.enterCapital.removeEventListener('click', handleEnterCapital);
-    buttons.attackMode.removeEventListener('click', handleAttackModeAction);
+    buttons.attackMode.removeEventListener('click', handleAttackModeToggle);
     buttons.toggleGuardBar.removeEventListener('click', handleToggleGuardBar);
     buttons.troopSlider.removeEventListener('input', handleTroopSliderInput);
     buttons.troopMinus.removeEventListener('click', handleTroopMinus);

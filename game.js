@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V2.1 — Cross-Platform (PC & Mobile) 3D Strategy Game.
+ * Vạn Thành Chiến Kỳ V3.0 — Enhanced Fortress & Estate Management.
  */
 
 import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -74,11 +74,12 @@ function saveGameProgress(state, silent = false) {
       territories: state.territories.map((t) => ({
         id: t.id,
         owner: t.owner,
-        troops: t.troops,
+        units: t.units,
         level: t.level,
-        guards: t.guards,
-        workers: t.workers ? { ...t.workers } : undefined,
-        buildings: t.buildings ? { ...t.buildings } : undefined
+        guardUnits: t.guardUnits,
+        barracksLevel: t.barracksLevel,
+        farmLevel: t.farmLevel,
+        pastureLevel: t.pastureLevel
       }))
     };
     localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(snapshot));
@@ -106,11 +107,12 @@ function restoreGameProgress(state) {
       const saved = savedMap.get(territory.id);
       if (!saved) continue;
       territory.owner = saved.owner;
-      territory.troops = saved.troops;
+      if (typeof saved.units === 'number') territory.units = saved.units;
       if (typeof saved.level === 'number') territory.level = saved.level;
-      if (typeof saved.guards === 'number') territory.guards = saved.guards;
-      if (saved.workers && territory.workers) Object.assign(territory.workers, saved.workers);
-      if (saved.buildings && territory.buildings) Object.assign(territory.buildings, saved.buildings);
+      if (typeof saved.guardUnits === 'number') territory.guardUnits = saved.guardUnits;
+      if (typeof saved.barracksLevel === 'number') territory.barracksLevel = saved.barracksLevel;
+      if (typeof saved.farmLevel === 'number') territory.farmLevel = saved.farmLevel;
+      if (typeof saved.pastureLevel === 'number') territory.pastureLevel = saved.pastureLevel;
     }
     return true;
   } catch (e) {
@@ -197,47 +199,66 @@ function run(mode) {
   let pointerLastTime = 0;
   let panVelocityX = 0;
   let panVelocityY = 0;
-  let choosingSource = false;
+  let attackModeActive = false;
   let pendingDeployment = null;
   let interiorCityId = null;
-  let pendingFriendlyTap = null;
-  let pendingFriendlyTapTimer = null;
-  const DOUBLE_TAP_WINDOW_MS = 700;
   let capitalConfirmOpen = false;
 
-  // Ngưỡng kéo phân biệt giữa "chạm chọn thành" và "vuốt di chuyển bản đồ"
-  // Điện thoại ngón tay to hơn chuột PC nên cần ngưỡng lớn hơn một chút (14px vs 7px)
   const DRAG_THRESHOLD_PX = isTouchDevice() ? 14 : 7;
 
-  function clearPendingFriendlyTap() {
-    if (pendingFriendlyTapTimer !== null) {
-      window.clearTimeout(pendingFriendlyTapTimer);
-      pendingFriendlyTapTimer = null;
+  function updateAttackModeUI() {
+    buttons.attackMode.classList.toggle('active', attackModeActive);
+    buttons.attackMode.setAttribute('aria-pressed', String(attackModeActive));
+    const hint = buttons.attackMode.querySelector('span');
+    if (hint) {
+      hint.textContent = attackModeActive ? 'Chạm thành địch!' : 'Chọn mục tiêu';
     }
-    pendingFriendlyTap = null;
-    state.pendingSourceId = null;
   }
 
-  function updateSourceButton() {
-    buttons.selectSource.textContent = choosingSource ? 'CHỌN THÀNH CỦA BẠN' : 'ĐỔI NGUỒN';
-    buttons.selectSource.classList.toggle('active', choosingSource);
-    buttons.selectSource.setAttribute('aria-pressed', String(choosingSource));
-  }
-
-  function handleSourceButtonClick() {
+  /* Nút Tab TẤN CÔNG: Bật/tắt chế độ chọn mục tiêu xuất quân */
+  function handleAttackModeToggle() {
     if (currentMode !== 'play') return;
-    clearPendingFriendlyTap();
-    choosingSource = !choosingSource;
+    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    if (!source || source.owner !== PLAYER_FACTION) return;
+    attackModeActive = !attackModeActive;
+    state.sourceSelectionExplicit = attackModeActive;
     state.lastAction = {
-      type: choosingSource ? 'choosing-source' : 'choose-source-cancelled',
-      message: choosingSource ? 'Chạm một thành của bạn để chọn nguồn xuất quân.' : 'Đã hủy chọn nguồn xuất quân.'
+      type: attackModeActive ? 'attack-ready' : 'attack-cancelled',
+      message: attackModeActive
+        ? `Chế độ xuất quân từ ${source.name}: Chạm vào thành địch để tấn công hoặc thành đồng minh để chi viện!`
+        : 'Đã tắt chế độ chọn mục tiêu.'
     };
     window.lib?.haptics?.play('tick');
-    updateSourceButton();
+    updateAttackModeUI();
     renderer.render();
   }
-  buttons.selectSource.addEventListener('click', handleSourceButtonClick);
-  updateSourceButton();
+  buttons.attackMode.addEventListener('click', handleAttackModeToggle);
+  updateAttackModeUI();
+
+  /* Nút Tab ĐỒN CANH & Điều lính đồn canh nhanh ngoài bản đồ */
+  function handleToggleGuardBar() {
+    const bar = root.querySelector('[data-field="quickGuardBar"]');
+    if (!bar) return;
+    const isHidden = bar.style.display === 'none';
+    bar.style.display = isHidden ? 'flex' : 'none';
+    window.lib?.haptics?.play('tick');
+  }
+  buttons.toggleGuardBar.addEventListener('click', handleToggleGuardBar);
+
+  function handleMapGuardAdjust(delta) {
+    if (currentMode !== 'play' || !state.selectedSource) return;
+    const result = assignCityGuard(state, state.selectedSource, delta);
+    if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
+      window.lib?.haptics?.play('success');
+      saveGameProgress(state, true);
+    } else {
+      state.lastAction = { type: result.action, message: result.message };
+      window.lib?.haptics?.play('error');
+    }
+    renderer.render();
+  }
+  buttons.mapGuardOut.addEventListener('click', () => handleMapGuardAdjust(1));
+  buttons.mapGuardIn.addEventListener('click', () => handleMapGuardAdjust(-1));
 
   function handleTroopSliderInput() {
     renderer.setDeploymentCount(Number(buttons.troopSlider.value));
@@ -267,7 +288,9 @@ function run(mode) {
     if (!pendingDeployment) return;
     pendingDeployment = null;
     state.selectedTarget = null;
+    attackModeActive = false;
     state.sourceSelectionExplicit = false;
+    updateAttackModeUI();
     renderer.closeDeployment();
     if (message) state.lastAction = { type: 'deployment-cancelled', message };
     renderer.render();
@@ -283,6 +306,9 @@ function run(mode) {
     const order = pendingDeployment;
     const result = launchAttack(state, order.targetId, Number(buttons.troopSlider.value), order.sourceId);
     pendingDeployment = null;
+    attackModeActive = false;
+    state.sourceSelectionExplicit = false;
+    updateAttackModeUI();
     renderer.closeDeployment();
     if (result.action === 'marching') {
       window.warAudio?.play('march');
@@ -303,7 +329,6 @@ function run(mode) {
   buttons.deployConfirm.addEventListener('click', handleConfirmDeployment);
 
   function handleAbandonCapitalRequest() {
-    clearPendingFriendlyTap();
     const capital = state.territories.find((city) => city.id === STARTING_CITY_IDS.player);
     if (!state.capitalProtected || state.selectedSource !== capital?.id) return;
     capitalConfirmOpen = true;
@@ -328,78 +353,46 @@ function run(mode) {
   buttons.capitalCancel.addEventListener('click', handleCapitalConfirmCancel);
   buttons.capitalConfirm.addEventListener('click', handleCapitalConfirmAbandon);
 
-  function handleFriendlyCityTap(id, tapTime = performance.now()) {
-    const now = Number.isFinite(tapTime) ? tapTime : performance.now();
-    if (pendingFriendlyTap?.id === id && (!state.sourceSelectionExplicit || now - pendingFriendlyTap.at <= DOUBLE_TAP_WINDOW_MS)) {
-      clearPendingFriendlyTap();
-      const selection = selectSourceTerritory(state, id);
-      if (selection.action === 'selected') window.lib?.haptics?.play('success');
-      else window.lib?.haptics?.play('error');
-      renderer.render();
-      return;
-    }
+  /* Chạm vào thành trên bản đồ:
+     - Chạm thành ta: Chọn thành đó và mở ngay Tab hành động (Nâng cấp, Tấn công, Đồn canh, Vào thành).
+       (Nếu đang bật chế độ Tấn công và chạm sang thành ta khác -> Gửi viện binh).
+     - Chạm thành địch: Mở bảng điều quân tấn công ngay lập tức. */
+  function runTerritoryAction(id) {
+    const tappedCity = state.territories.find((territory) => territory.id === id);
+    if (!tappedCity) return;
 
-    clearPendingFriendlyTap();
-    const city = state.territories.find((territory) => territory.id === id);
-    if (!city) return;
-    pendingFriendlyTap = { id, at: now };
-    state.pendingSourceId = id;
-    state.lastAction = {
-      type: 'source-tap-pending',
-      message: state.sourceSelectionExplicit
-        ? `Chạm lần nữa vào ${city.name} để chọn nguồn; chờ để gửi viện binh.`
-        : `Chạm lần nữa vào ${city.name} để chọn nguồn; chờ để vào thành.`
-    };
-    if (state.sourceSelectionExplicit) {
-      pendingFriendlyTapTimer = window.setTimeout(() => {
-        pendingFriendlyTapTimer = null;
-        pendingFriendlyTap = null;
-        state.pendingSourceId = null;
+    if (tappedCity.owner === PLAYER_FACTION) {
+      if (attackModeActive && state.selectedSource && state.selectedSource !== id) {
         const result = interactTerritory(state, id);
-        if (result.action === 'marching') window.warAudio?.play('march');
-        else if (result.action === 'selected' || result.action === 'deselected') window.lib?.haptics?.play('tick');
-        else window.lib?.haptics?.play('error');
-        renderer.render();
-      }, DOUBLE_TAP_WINDOW_MS);
-    } else {
-      pendingFriendlyTapTimer = window.setTimeout(() => {
-        pendingFriendlyTapTimer = null;
-        pendingFriendlyTap = null;
-        state.pendingSourceId = null;
-        const selection = selectSourceTerritory(state, id);
-        interiorCityId = id;
-        if (selection.action !== 'selected' || !renderer.openCityInterior(id)) {
-          interiorCityId = null;
-          state.lastAction = { type: 'city-view-unavailable', message: 'Chỉ có thể vào bên trong thành của phe ta.' };
+        if (result.action === 'marching') {
+          window.warAudio?.play('march');
+          attackModeActive = false;
+          state.sourceSelectionExplicit = false;
+          updateAttackModeUI();
+        } else {
+          window.lib?.haptics?.play('error');
         }
         renderer.render();
-      }, DOUBLE_TAP_WINDOW_MS);
-    }
-    window.lib?.haptics?.play('tick');
-    renderer.render();
-  }
+        return;
+      }
 
-  function runTerritoryAction(id, tapTime) {
-    if (choosingSource) {
-      clearPendingFriendlyTap();
       const selection = selectSourceTerritory(state, id);
+      attackModeActive = false;
+      state.sourceSelectionExplicit = false;
+      updateAttackModeUI();
       if (selection.action === 'selected') {
-        choosingSource = false;
+        state.lastAction = {
+          type: 'selected',
+          message: `Đã chọn ${tappedCity.name} · Bấm Nâng cấp, Tấn công, Đồn canh hoặc Vào thành.`
+        };
         window.lib?.haptics?.play('tick');
       } else {
-        state.lastAction = { type: selection.action, message: selection.message };
         window.lib?.haptics?.play('error');
       }
-      updateSourceButton();
       renderer.render();
       return;
     }
-    const tappedCity = state.territories.find((territory) => territory.id === id);
-    if (tappedCity?.owner === PLAYER_FACTION) {
-      handleFriendlyCityTap(id, tapTime);
-      return;
-    }
-    clearPendingFriendlyTap();
+
     const result = interactTerritory(state, id);
     if (result.action === 'confirm-attack') {
       pendingDeployment = result;
@@ -409,13 +402,14 @@ function run(mode) {
       window.warAudio?.play('march');
     } else if (result.action === 'selected' || result.action === 'deselected') {
       window.lib?.haptics?.play('tick');
+    } else {
+      window.lib?.haptics?.play('error');
     }
     renderer.render();
   }
 
   function runUpgradeAction() {
     if (currentMode !== 'play') return;
-    clearPendingFriendlyTap();
     const result = upgradeCity(state, state.selectedSource);
     if (result.action === 'upgraded') {
       window.lib?.haptics?.play('success');
@@ -429,7 +423,6 @@ function run(mode) {
 
   function runWorkerAction(type) {
     if (currentMode !== 'play') return;
-    clearPendingFriendlyTap();
     const result = assignWorker(state, type);
     if (result.action === 'assigned') window.lib?.haptics?.play('tap');
     else {
@@ -442,28 +435,36 @@ function run(mode) {
   const handleWoodClick = () => runWorkerAction('wood');
   const handleHuntClick = () => runWorkerAction('food');
   const handleFarmClick = () => runWorkerAction('farm');
+
   function handleEnterCity() {
     if (currentMode !== 'play') return;
     const city = state.territories.find((entry) => entry.id === state.selectedSource);
     if (!city || city.owner !== PLAYER_FACTION) return;
-    clearPendingFriendlyTap();
     interiorCityId = city.id;
     renderer.openCityInterior(city.id);
     window.lib?.haptics?.play('tick');
     renderer.render();
   }
+
   function handleCityBack() {
     interiorCityId = null;
     renderer.closeCityInterior();
+    window.lib?.haptics?.play('tick');
     renderer.render();
   }
+
   function handleCityGuard(amount) {
     if (currentMode !== 'play' || !interiorCityId) return;
     const result = assignCityGuard(state, interiorCityId, amount);
-    if (result.action === 'guard-posted' || result.action === 'guard-recalled') window.lib?.haptics?.play('success');
-    else window.lib?.haptics?.play('error');
+    if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
+      window.lib?.haptics?.play('success');
+      saveGameProgress(state, true);
+    } else {
+      window.lib?.haptics?.play('error');
+    }
     renderer.render();
   }
+
   function handleBuildingUpgrade(type) {
     if (currentMode !== 'play' || !interiorCityId) return;
     const result = upgradeCityBuilding(state, interiorCityId, type);
@@ -476,6 +477,7 @@ function run(mode) {
     }
     renderer.render();
   }
+
   buttons.enterCity.addEventListener('click', handleEnterCity);
   buttons.cityBack.addEventListener('click', handleCityBack);
   buttons.guardOut.addEventListener('click', () => handleCityGuard(1));
@@ -488,7 +490,6 @@ function run(mode) {
   buttons.food.addEventListener('click', handleHuntClick);
   buttons.farm.addEventListener('click', handleFarmClick);
 
-  // Mở rộng vùng nhận diện chạm ngón tay trên điện thoại nếu chạm hơi lệch tâm thành
   function pickCityWithTouchAssist(clientX, clientY) {
     const directHit = renderer.pickCity(clientX, clientY);
     if (directHit || !isTouchDevice()) return directHit;
@@ -505,7 +506,7 @@ function run(mode) {
 
   function handlePointerDown(event) {
     if (event.button !== undefined && event.button !== 0) return;
-    if (activePointerId !== null) return; // Bỏ qua ngón tay thứ 2 để tránh nhảy camera trên mobile
+    if (activePointerId !== null) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     activePointerId = event.pointerId;
@@ -566,7 +567,7 @@ function run(mode) {
   function handlePointerUp(event) {
     if (event.pointerId !== activePointerId) return;
     if (currentMode === 'play' && pendingCityId && !isPanning && !pointerMoved) {
-      runTerritoryAction(pendingCityId, event.timeStamp);
+      runTerritoryAction(pendingCityId);
     }
     if (currentMode === 'edit' && draggingId) {
       const territory = state.territories.find((entry) => entry.id === draggingId);
@@ -644,8 +645,8 @@ function run(mode) {
         handleCapitalConfirmCancel();
         return;
       }
-      choosingSource = false;
-      updateSourceButton();
+      attackModeActive = false;
+      updateAttackModeUI();
       state.selectedSource = STARTING_CITY_IDS.player;
       state.sourceSelectionExplicit = false;
       state.selectedTarget = null;
@@ -687,7 +688,6 @@ function run(mode) {
   rafId = requestAnimationFrame(loop);
 
   activeCleanup = () => {
-    clearPendingFriendlyTap();
     cancelAnimationFrame(rafId);
     soundBtn?.removeEventListener('click', handleSoundToggle);
     saveBtn?.removeEventListener('click', handleManualSave);
@@ -699,7 +699,8 @@ function run(mode) {
     window.removeEventListener('resize', handleViewportChange);
     window.removeEventListener('orientationchange', handleViewportChange);
     window.removeEventListener('keydown', handleKeyDown);
-    buttons.selectSource.removeEventListener('click', handleSourceButtonClick);
+    buttons.attackMode.removeEventListener('click', handleAttackModeToggle);
+    buttons.toggleGuardBar.removeEventListener('click', handleToggleGuardBar);
     buttons.troopSlider.removeEventListener('input', handleTroopSliderInput);
     buttons.troopMinus.removeEventListener('click', handleTroopMinus);
     buttons.troopPlus.removeEventListener('click', handleTroopPlus);

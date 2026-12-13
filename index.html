@@ -1,19 +1,82 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Vạn Thành Chiến Kỳ</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101a26; }
-    body { touch-action: none; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-    #game-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body, #game-root {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #101a26;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
   </style>
 </head>
 <body>
   <div id="game-root"></div>
-  <script type="module" src="./game.js"></script>
+
+  <!-- Bộ giả lập môi trường Astrocade để chạy độc lập trên trình duyệt -->
+  <script>
+    const ASSETS_DATA = {
+      "fortress_castle": {
+        "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/d82e337132634f8ea85a21cfdf12688d.webp",
+        "type": "image"
+      },
+      "island_terrain": {
+        "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/5af72c68a1a141db9c93cda39afdf983.webp",
+        "type": "image",
+        "aspect_ratio": [1, 1]
+      }
+    };
+
+    window.lib = {
+      getAsset: new Proxy(ASSETS_DATA, {
+        get(target, prop) {
+          return target[prop] || null;
+        }
+      }),
+      haptics: {
+        play(type) {
+          if (navigator.vibrate) {
+            if (type === 'success') navigator.vibrate([20, 30, 20]);
+            else if (type === 'error' || type === 'warning') navigator.vibrate([40, 20, 40]);
+            else navigator.vibrate(12);
+          }
+        }
+      },
+      showGameParameters() {},
+      log(msg) { console.log('[Game]', msg); }
+    };
+  </script>
+
+  <!-- Nạp game chính và tự động khởi chạy -->
+  <script type="module">
+    import './game.js';
+
+    async function bootstrapGame() {
+      try {
+        const res = await fetch('./game_config.json');
+        if (res.ok) {
+          window.gameConfig = await res.json();
+        }
+      } catch (e) {
+        console.warn('Dùng cấu hình mặc định:', e);
+      }
+      if (typeof window.run === 'function') {
+        window.run('play');
+      }
+    }
+
+    bootstrapGame();
+  </script>
 </body>
 </html>

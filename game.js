@@ -4,7 +4,7 @@
  * fields and pasture, then lead its armies across the shared-resource island.
  */
 
-import * as ThreeBundle from './vendor/three.module.js';
+import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {
   MAX_DT,
   PLAYER_FACTION,

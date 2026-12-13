@@ -24,7 +24,6 @@
 <body>
   <div id="game-root"></div>
 
-  <!-- Bộ giả lập môi trường Astrocade để chạy độc lập trên trình duyệt -->
   <script>
     const ASSETS_DATA = {
       "fortress_castle": {
@@ -38,12 +37,13 @@
       }
     };
 
+    function getAssetFn(id) {
+      return ASSETS_DATA[id] || null;
+    }
+    Object.assign(getAssetFn, ASSETS_DATA);
+
     window.lib = {
-      getAsset: new Proxy(ASSETS_DATA, {
-        get(target, prop) {
-          return target[prop] || null;
-        }
-      }),
+      getAsset: getAssetFn,
       haptics: {
         play(type) {
           if (navigator.vibrate) {
@@ -58,7 +58,6 @@
     };
   </script>
 
-  <!-- Nạp game chính và tự động khởi chạy -->
   <script type="module">
     import './game.js';
 

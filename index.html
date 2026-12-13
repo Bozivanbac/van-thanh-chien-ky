@@ -2,8 +2,12 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Vạn Thành Chiến Kỳ — Bản Chiến Trường</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#101a26" />
+  <title>Vạn Thành Chiến Kỳ</title>
   <style>
     * {
       box-sizing: border-box;
@@ -11,64 +15,107 @@
       padding: 0;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    html, body, #game-root {
+    html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
       background-color: #101a26;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    /* Thanh công cụ tiện ích nổi V2.0 */
+    #game-root {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #game-root canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+
+    /* Thanh công cụ tiện ích thích ứng PC & Điện thoại */
     #vtc-quick-bar {
       position: fixed;
-      top: 12px;
-      right: 12px;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      right: calc(10px + env(safe-area-inset-right, 0px));
       z-index: 9999;
       display: flex;
-      gap: 8px;
+      align-items: center;
+      gap: 6px;
       pointer-events: auto;
     }
     .vtc-tool-btn {
-      background: rgba(20, 32, 46, 0.88);
+      background: rgba(18, 29, 43, 0.88);
       color: #e6f0fa;
-      border: 1px solid rgba(110, 168, 254, 0.35);
+      border: 1px solid rgba(110, 168, 254, 0.38);
       border-radius: 8px;
       padding: 6px 10px;
       font-size: 13px;
       font-weight: 600;
+      line-height: 1.2;
       cursor: pointer;
       backdrop-filter: blur(6px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, background 0.15s ease;
     }
     .vtc-tool-btn:hover {
-      background: rgba(34, 54, 78, 0.95);
-      border-color: rgba(110, 168, 254, 0.7);
+      background: rgba(34, 54, 78, 0.96);
     }
     .vtc-tool-btn:active {
-      transform: scale(0.95);
+      transform: scale(0.93);
     }
+
+    /* Tự động thu gọn nút trên màn hình điện thoại để không che giao diện game */
+    @media (max-width: 768px) {
+      #vtc-quick-bar {
+        top: auto;
+        bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+        flex-direction: column;
+        gap: 6px;
+      }
+      .vtc-tool-btn {
+        padding: 7px 9px;
+        font-size: 14px;
+        border-radius: 10px;
+      }
+      .vtc-btn-label {
+        display: none;
+      }
+    }
+
     #vtc-toast {
       position: fixed;
-      top: 52px;
-      right: 12px;
-      z-index: 9999;
-      background: rgba(24, 42, 62, 0.94);
+      top: calc(50px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translate(-50%, -8px);
+      z-index: 10000;
+      background: rgba(20, 36, 54, 0.95);
       color: #8ce99a;
-      border: 1px solid rgba(140, 233, 154, 0.4);
-      border-radius: 8px;
-      padding: 6px 12px;
+      border: 1px solid rgba(140, 233, 154, 0.45);
+      border-radius: 20px;
+      padding: 6px 14px;
       font-size: 12px;
       font-weight: 600;
+      white-space: nowrap;
       opacity: 0;
-      transform: translateY(-6px);
-      transition: opacity 0.25s ease, transform 0.25s ease;
+      transition: opacity 0.22s ease, transform 0.22s ease;
       pointer-events: none;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     }
     #vtc-toast.show {
       opacity: 1;
-      transform: translateY(0);
+      transform: translate(-50%, 0);
     }
   </style>
 </head>
@@ -76,9 +123,9 @@
   <div id="game-root"></div>
 
   <div id="vtc-quick-bar">
-    <button id="btn-vtc-sound" class="vtc-tool-btn" title="Bật/Tắt âm thanh chiến trường">🔊 Âm thanh</button>
-    <button id="btn-vtc-save" class="vtc-tool-btn" title="Lưu tiến trình ván đấu">💾 Lưu</button>
-    <button id="btn-vtc-reset" class="vtc-tool-btn" title="Xóa bản lưu và bắt đầu ván mới">🔄 Ván mới</button>
+    <button id="btn-vtc-sound" class="vtc-tool-btn" title="Bật/Tắt âm thanh">🔊<span class="vtc-btn-label"> Âm thanh</span></button>
+    <button id="btn-vtc-save" class="vtc-tool-btn" title="Lưu tiến trình">💾<span class="vtc-btn-label"> Lưu</span></button>
+    <button id="btn-vtc-reset" class="vtc-tool-btn" title="Chơi ván mới">🔄<span class="vtc-btn-label"> Ván mới</span></button>
   </div>
   <div id="vtc-toast">Đã lưu tiến trình!</div>
 
@@ -100,7 +147,6 @@
     }
     Object.assign(getAssetFn, ASSETS_DATA);
 
-    // Bộ tổng hợp âm thanh Web Audio API (không cần file âm thanh ngoài)
     class WarAudioEngine {
       constructor() {
         this.enabled = localStorage.getItem('vtc_sound_enabled') !== 'false';
@@ -135,7 +181,6 @@
         gain.connect(this.ctx.destination);
 
         if (type === 'march') {
-          // Tiếng trống trận xuất quân trầm ấm
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(135, now);
           osc.frequency.exponentialRampToValueAtTime(48, now + 0.28);
@@ -144,17 +189,15 @@
           osc.start(now);
           osc.stop(now + 0.31);
         } else if (type === 'capture' || type === 'success') {
-          // Tiếng kèn/chuông khải hoàn chiếm thành & nâng cấp
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(523.25, now); // C5
-          osc.frequency.setValueAtTime(659.25, now + 0.09); // E5
-          osc.frequency.setValueAtTime(783.99, now + 0.18); // G5
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
           gain.gain.setValueAtTime(0.18, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
           osc.start(now);
           osc.stop(now + 0.46);
         } else if (type === 'error' || type === 'warning') {
-          // Âm báo trầm cảnh báo
           osc.type = 'sawtooth';
           osc.frequency.setValueAtTime(160, now);
           osc.frequency.linearRampToValueAtTime(115, now + 0.18);
@@ -163,7 +206,6 @@
           osc.start(now);
           osc.stop(now + 0.21);
         } else {
-          // Tiếng chạm nhẹ (tick / tap)
           osc.type = 'sine';
           osc.frequency.setValueAtTime(680, now);
           osc.frequency.exponentialRampToValueAtTime(340, now + 0.05);
@@ -176,6 +218,13 @@
     }
 
     window.warAudio = new WarAudioEngine();
+
+    // Tự động kích hoạt âm thanh ngay lần chạm đầu tiên trên điện thoại/PC
+    const unlockAudioOnce = () => {
+      window.warAudio?.init();
+      window.removeEventListener('pointerdown', unlockAudioOnce);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
 
     window.lib = {
       getAsset: getAssetFn,

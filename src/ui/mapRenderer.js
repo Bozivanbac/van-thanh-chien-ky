@@ -254,53 +254,56 @@ function ownerFactionLabel(owner) {
   return `Phe ${BOT_LABELS[owner] || 'Địch'}`;
 }
 
-/* Tạo kết cấu cỏ xanh địa hình đảo tự nhiên bằng Canvas 2D — không bao giờ bị lỗi trắng nền */
+/* Khôi phục nền cỏ địa hình nguyên bản của đảo (có đồi cỏ, đồng bằng và thảm thực vật tự nhiên) */
 function createIslandTerrainTexture(THREE) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  // Nền cỏ xanh ô-liu tự nhiên giống phong cách bản đồ chiến thuật
-  const baseGrad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
-  baseGrad.addColorStop(0, '#80a357');
-  baseGrad.addColorStop(0.55, '#72974c');
-  baseGrad.addColorStop(0.88, '#668b43');
-  baseGrad.addColorStop(1, '#92ab64');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, 512, 512);
+  // Nền cỏ xanh mướt chủ đạo
+  ctx.fillStyle = '#5f8d44';
+  ctx.fillRect(0, 0, 1024, 1024);
 
-  // Các mảng đồi cỏ & đồng bằng loang tự nhiên
-  const patches = [
-    [130, 140, 95, 'rgba(148, 178, 96, 0.28)'],
-    [370, 175, 110, 'rgba(86, 124, 58, 0.25)'],
-    [220, 350, 120, 'rgba(154, 182, 102, 0.24)'],
-    [360, 370, 88, 'rgba(78, 115, 52, 0.26)'],
-    [260, 240, 75, 'rgba(164, 190, 112, 0.22)']
+  // Các vùng đồng cỏ sáng và thung lũng xanh trầm trải rộng khắp mặt đảo
+  const biomes = [
+    [260, 260, 290, 'rgba(126, 168, 76, 0.55)'],
+    [760, 280, 310, 'rgba(74, 122, 54, 0.52)'],
+    [300, 740, 320, 'rgba(134, 174, 82, 0.50)'],
+    [740, 730, 290, 'rgba(68, 114, 49, 0.55)'],
+    [512, 512, 340, 'rgba(116, 158, 70, 0.45)'],
+    [512, 190, 210, 'rgba(148, 182, 92, 0.38)'],
+    [512, 830, 220, 'rgba(142, 176, 88, 0.38)'],
+    [190, 512, 210, 'rgba(72, 118, 52, 0.42)'],
+    [830, 512, 210, 'rgba(145, 180, 90, 0.40)']
   ];
-  for (const [x, y, r, color] of patches) {
-    const g = ctx.createRadialGradient(x, y, 8, x, y, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
+  for (const [x, y, r, color] of biomes) {
+    const grad = ctx.createRadialGradient(x, y, 20, x, y, r);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Hạt cỏ mịn tạo chiều sâu mặt đất
-  for (let i = 0; i < 2400; i += 1) {
-    const px = (i * 73) % 512;
-    const py = (i * 137 + Math.floor(i / 7) * 19) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(205, 224, 145, 0.12)' : 'rgba(48, 76, 34, 0.12)';
-    ctx.fillRect(px, py, 2, 2);
+  // Các cụm cỏ và vân đồi li ti tự nhiên trên khắp bản đồ
+  for (let i = 0; i < 6500; i += 1) {
+    const px = (i * 173 + Math.floor(i / 29) * 31) % 1024;
+    const py = (i * 293 + Math.floor(i / 37) * 47) % 1024;
+    const radius = (i % 3) + 1.2;
+    ctx.fillStyle = i % 3 === 0
+      ? 'rgba(166, 198, 104, 0.16)'
+      : i % 3 === 1
+        ? 'rgba(52, 88, 38, 0.16)'
+        : 'rgba(112, 152, 68, 0.14)';
+    ctx.beginPath();
+    ctx.arc(px, py, radius, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 6);
   return texture;
 }
 
@@ -610,7 +613,7 @@ function createTerritoryRegions(THREE, scene, territories, positions, config) {
     shape.closePath();
     const fill = new THREE.Mesh(
       new THREE.ShapeGeometry(shape),
-      new THREE.MeshBasicMaterial({ color: ownerColor(city.owner, config), transparent: true, opacity: city.owner === 'neutral' ? 0.04 : 0.14, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: ownerColor(city.owner, config), transparent: true, opacity: city.owner === 'neutral' ? 0.035 : 0.13, side: THREE.DoubleSide, depthWrite: false })
     );
     fill.rotation.x = -Math.PI / 2;
     fill.position.y = -0.075;
@@ -1293,13 +1296,23 @@ export function createMapRenderer(root, state, config, mode) {
   scene.add(ground);
 
   const beachMaterial = new THREE.MeshStandardMaterial({ color: '#e6d296', roughness: 0.97 });
-  const terrainTexture = createIslandTerrainTexture(THREE);
   const grassMaterial = new THREE.MeshStandardMaterial({
-    color: '#95b868',
-    map: terrainTexture,
+    color: '#ffffff',
+    map: createIslandTerrainTexture(THREE),
     roughness: 0.96,
     metalness: 0.02
   });
+  const terrainAsset = window.lib?.getAsset?.('island_terrain');
+  if (terrainAsset?.url) {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(terrainAsset.url, (loadedTex) => {
+      loadedTex.colorSpace = THREE.SRGBColorSpace;
+      loadedTex.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+      grassMaterial.map = loadedTex;
+      grassMaterial.needsUpdate = true;
+    });
+  }
 
   createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.19, phase: 0.3, material: beachMaterial });
   createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.13, phase: 0.3, material: grassMaterial });
@@ -1606,7 +1619,7 @@ export function createMapRenderer(root, state, config, mode) {
   function openDeployment(order) {
     activeDeployment = order;
     hud.fields.deployTitle.textContent = order.targetName;
-    const source = state.territories.find((city) => city.id === order.sourceId);
+    const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
     hud.fields.deployMeta.textContent = `${order.sourceName} · ${Math.floor(source?.units || 0)} quân sẵn sàng  →  thành địch phòng thủ ${order.targetDefense}`;
     hud.fields.deployAdvice.textContent = order.canCaptureWithMax
       ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
@@ -1667,7 +1680,7 @@ export function createMapRenderer(root, state, config, mode) {
         region.owner = city.owner;
         region.tint = cityTint;
         region.fill.material.color.set(cityTint);
-        region.fill.material.opacity = city.owner === 'neutral' ? 0.04 : city.owner === PLAYER_FACTION ? 0.16 : 0.12;
+        region.fill.material.opacity = city.owner === 'neutral' ? 0.035 : city.owner === PLAYER_FACTION ? 0.16 : 0.12;
         region.line.material.color.set(cityTint);
       }
       if (region) {

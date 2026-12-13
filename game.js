@@ -1,6 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V2.0 — an 81-settlement 3D kingdom-conquest strategy game.
- * Enhanced with Battle Sound Synthesizer, Auto-Save/Load State, and Smooth Controls.
+ * Vạn Thành Chiến Kỳ V2.1 — Cross-Platform (PC & Mobile) 3D Strategy Game.
  */
 
 import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -47,6 +46,10 @@ const DEFAULT_CONFIG = {
   startingFood: 500,
   layout: Object.fromEntries(TERRITORY_SEEDS.map(({ id, x, y }) => [id, { x, y }]))
 };
+
+function isTouchDevice() {
+  return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+}
 
 function showToastMessage(text, isWarning = false) {
   const toast = document.getElementById('vtc-toast');
@@ -153,14 +156,15 @@ function run(mode) {
   const canvas = renderer.canvas;
   const buttons = renderer.buttons;
 
-  // Kết nối thanh công cụ nổi V2.0 (Âm thanh / Lưu / Ván mới)
   const soundBtn = document.getElementById('btn-vtc-sound');
   const saveBtn = document.getElementById('btn-vtc-save');
   const resetBtn = document.getElementById('btn-vtc-reset');
 
   function syncSoundButtonUI() {
     if (!soundBtn || !window.warAudio) return;
-    soundBtn.textContent = window.warAudio.enabled ? '🔊 Âm thanh' : '🔇 Đã tắt tiếng';
+    const icon = window.warAudio.enabled ? '🔊' : '🔇';
+    const label = window.warAudio.enabled ? ' Âm thanh' : ' Tắt tiếng';
+    soundBtn.innerHTML = `${icon}<span class="vtc-btn-label">${label}</span>`;
   }
   syncSoundButtonUI();
 
@@ -200,6 +204,10 @@ function run(mode) {
   let pendingFriendlyTapTimer = null;
   const DOUBLE_TAP_WINDOW_MS = 700;
   let capitalConfirmOpen = false;
+
+  // Ngưỡng kéo phân biệt giữa "chạm chọn thành" và "vuốt di chuyển bản đồ"
+  // Điện thoại ngón tay to hơn chuột PC nên cần ngưỡng lớn hơn một chút (14px vs 7px)
+  const DRAG_THRESHOLD_PX = isTouchDevice() ? 14 : 7;
 
   function clearPendingFriendlyTap() {
     if (pendingFriendlyTapTimer !== null) {
@@ -480,8 +488,24 @@ function run(mode) {
   buttons.food.addEventListener('click', handleHuntClick);
   buttons.farm.addEventListener('click', handleFarmClick);
 
+  // Mở rộng vùng nhận diện chạm ngón tay trên điện thoại nếu chạm hơi lệch tâm thành
+  function pickCityWithTouchAssist(clientX, clientY) {
+    const directHit = renderer.pickCity(clientX, clientY);
+    if (directHit || !isTouchDevice()) return directHit;
+    const offsets = [
+      [0, -14], [0, 14], [-14, 0], [14, 0],
+      [-10, -10], [10, -10], [-10, 10], [10, 10]
+    ];
+    for (const [dx, dy] of offsets) {
+      const hit = renderer.pickCity(clientX + dx, clientY + dy);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   function handlePointerDown(event) {
     if (event.button !== undefined && event.button !== 0) return;
+    if (activePointerId !== null) return; // Bỏ qua ngón tay thứ 2 để tránh nhảy camera trên mobile
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     activePointerId = event.pointerId;
@@ -491,7 +515,7 @@ function run(mode) {
     panVelocityX = 0;
     panVelocityY = 0;
     pointerMoved = false;
-    pendingCityId = renderer.pickCity(event.clientX, event.clientY);
+    pendingCityId = pickCityWithTouchAssist(event.clientX, event.clientY);
     isPanning = !pendingCityId;
     draggingId = currentMode === 'edit' ? pendingCityId : null;
     canvas.setPointerCapture?.(event.pointerId);
@@ -504,7 +528,7 @@ function run(mode) {
     const deltaY = event.clientY - pointerLast.y;
     const now = event.timeStamp || performance.now();
     const elapsedSeconds = Math.max(0.001, (now - pointerLastTime) / 1000);
-    if (totalDistance > 7) pointerMoved = true;
+    if (totalDistance > DRAG_THRESHOLD_PX) pointerMoved = true;
 
     if (currentMode === 'edit' && draggingId) {
       if (pointerMoved) {
@@ -526,7 +550,7 @@ function run(mode) {
       return;
     }
 
-    if (totalDistance > 7) isPanning = true;
+    if (totalDistance > DRAG_THRESHOLD_PX) isPanning = true;
     if (isPanning) {
       renderer.panBy(deltaX, deltaY);
       const instantX = deltaX / elapsedSeconds;
@@ -565,11 +589,17 @@ function run(mode) {
     renderer.render();
   }
 
+  const handleViewportChange = () => {
+    renderer.resize();
+    renderer.render();
+  };
+
   canvas.addEventListener('pointerdown', handlePointerDown);
   window.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
-  window.addEventListener('resize', renderer.resize);
+  window.addEventListener('resize', handleViewportChange);
+  window.addEventListener('orientationchange', handleViewportChange);
 
   function handleKeyDown(event) {
     if (currentMode !== 'play') return;
@@ -645,7 +675,6 @@ function run(mode) {
         saveGameProgress(state, true);
       }
 
-      // Tự động lưu ngầm mỗi 12 giây
       autoSaveAccumulator += dt;
       if (autoSaveAccumulator >= 12) {
         autoSaveAccumulator = 0;
@@ -667,7 +696,8 @@ function run(mode) {
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', handlePointerUp);
     window.removeEventListener('pointercancel', handlePointerUp);
-    window.removeEventListener('resize', renderer.resize);
+    window.removeEventListener('resize', handleViewportChange);
+    window.removeEventListener('orientationchange', handleViewportChange);
     window.removeEventListener('keydown', handleKeyDown);
     buttons.selectSource.removeEventListener('click', handleSourceButtonClick);
     buttons.troopSlider.removeEventListener('input', handleTroopSliderInput);

@@ -1,0 +1,1839 @@
+import {
+  MAX_CITY_LEVEL,
+  PLAYER_FACTION,
+  BOT_FACTIONS,
+  BOT_LABELS,
+  STARTING_CITY_IDS,
+  getFactionCount,
+  getAttackAvailability,
+  isProtectedCapital,
+  getAttackMultiplier,
+  getPlayerTroopCount,
+  getFactionVP,
+  getDefenseBonus,
+  getUpgradeCost,
+  getUpgradeWoodCost,
+  WORKER_CREW_SIZE,
+  getFarmWorkerOutput,
+  getCityBuildingInfo
+} from '../core/warLogic.js';
+
+/**
+ * Three.js isometric campaign map. Cities, marching armies, work crews, forests,
+ * hunting grounds and wildlife are rendered as real scene geometry; the shell
+ * owns only input, HUD and camera movement.
+ */
+const MAP_CENTER_X = 0;
+const MAP_CENTER_Y = 0;
+const WORLD_SCALE = 50;
+const GAME_WIDTH = 720;
+const GAME_HEIGHT = 1280;
+const FACTION_TINT = {
+  player: '#489cff',
+  bot_ember: '#e56852',
+  bot_iris: '#ae7bea',
+  bot_azure: '#49c1cc',
+  bot_jade: '#6ec46f',
+  bot_ash: '#d48b3f',
+  bot_sand: '#e2cf69',
+  neutral: '#c6aa70'
+};
+
+const HUD_CSS = `
+  .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  .vc-top{position:absolute;top:18px;left:24px;width:672px}
+  .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-height:72px}
+  .vc-title{flex:1;margin:0;text-align:center;font-size:28px;line-height:1.05;letter-spacing:1.1px;font-weight:900;color:#f4e3b2;text-shadow:0 3px 12px #111a24}
+  .vc-home-button{width:122px;min-height:72px;flex:none;border:1px solid #9bc8f4;border-radius:16px;background:linear-gradient(145deg,#367bb3,#225d8e);color:#f1f7ff;font:900 14px system-ui,sans-serif;letter-spacing:.4px;pointer-events:auto;cursor:pointer;touch-action:manipulation;box-shadow:0 6px 0 rgba(9,20,29,.3)}
+  .vc-home-button:active{transform:translateY(2px);filter:brightness(1.15)}
+  .vc-card{background:linear-gradient(135deg,rgba(21,34,46,.96),rgba(27,43,55,.94));border:1px solid rgba(213,190,132,.34);border-radius:20px;box-shadow:0 12px 30px rgba(5,14,22,.28)}
+  .vc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px}
+  .vc-stat{min-height:68px;border:0;border-radius:13px;background:rgba(255,255,255,.045);display:flex;flex-direction:column;justify-content:center;align-items:center;color:inherit;font:inherit}
+  .vc-score-button{pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-score-button:active{filter:brightness(1.25)}
+  .vc-stat b{font-size:26px;line-height:1.05;color:#fff5dc}
+  .vc-stat span{font-size:13px;letter-spacing:.8px;color:#aebdbe;text-transform:uppercase;font-weight:750;margin-top:4px}
+  .vc-resources{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:8px;padding:8px}
+  .vc-resource{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:11px;background:rgba(255,255,255,.045);min-height:40px;font-size:17px;font-weight:850;color:#fff3d3}
+  .vc-map-legend{display:flex;justify-content:flex-end;gap:15px;margin:6px 4px 0;color:#e2e9db;font-size:12px;font-weight:750;text-shadow:0 1px 5px #101820}
+  .vc-map-legend span{display:inline-flex;align-items:center;gap:5px}.vc-map-legend b{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border-radius:50%;font-size:13px;color:#fff}
+  .vc-map-legend .ready{background:#278b6b}.vc-map-legend .blocked{background:#874552}.vc-map-legend .capital{background:#39729a}.vc-edit .vc-map-legend{display:none}
+  .vc-resource em{font-style:normal;font-size:19px}
+  .vc-bottom{position:absolute;left:24px;right:24px;bottom:22px;padding:12px 14px 14px}
+  .vc-cityline{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 5px}
+  .vc-cityname{flex:1;min-width:0;font-size:20px;font-weight:900;color:#f6dfac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-citystats{font-size:14px;color:#b7c7c6;text-align:right;white-space:nowrap}
+  .vc-select-source{flex:none;min-width:116px;max-width:132px;min-height:52px;padding:6px 9px;border:1px solid #79b7e8;border-radius:12px;background:linear-gradient(145deg,#345f7d,#284b66);color:#edf6ff;font:850 12px/1.15 system-ui,sans-serif;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+  .vc-select-source.active{background:linear-gradient(145deg,#2b987d,#176f61);border-color:#94efc9;box-shadow:0 0 0 2px rgba(96,220,173,.2)}
+  .vc-edit .vc-select-source{display:none}
+  .vc-status{min-height:24px;font-size:14px;color:#d5dfd6;line-height:1.3;margin:0 2px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .vc-action{min-height:104px;border:1px solid rgba(255,255,255,.16);border-radius:15px;color:#f5f3e8;background:linear-gradient(150deg,#334956,#263a47);font:inherit;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;cursor:pointer;pointer-events:auto;touch-action:manipulation;box-shadow:0 5px 0 rgba(5,13,19,.32);padding:8px 5px}
+  .vc-action b{font-size:16px;line-height:1.1;letter-spacing:.3px}
+  .vc-action span{font-size:12px;line-height:1.15;color:#c1cdca;text-align:center}
+  .vc-action.primary{background:linear-gradient(150deg,#398775,#256b62);border-color:#83ddbd}
+  .vc-action.wood{background:linear-gradient(150deg,#92713d,#6b542f);border-color:#c9ad72}
+  .vc-action.food{background:linear-gradient(150deg,#637b49,#425b3b);border-color:#a4c17f}
+  .vc-action.farm{background:linear-gradient(150deg,#77975b,#526d42);border-color:#b0cd83}
+  .vc-action:active{transform:translateY(2px);filter:brightness(1.15)}
+  .vc-action:disabled{opacity:.46;filter:saturate(.55);cursor:default}
+  .vc-editnote{display:none;min-height:104px;align-items:center;justify-content:center;text-align:center;color:#e1e9dc;font-weight:800;font-size:16px;line-height:1.5;padding:10px}
+  .vc-edit .vc-actions{display:none}.vc-edit .vc-editnote{display:flex}
+  .vc-victory{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,17,22,.62);pointer-events:auto}
+  .vc-victory.show{display:flex}
+  .vc-victorycard{width:82%;padding:30px 20px;text-align:center;border-radius:24px;background:linear-gradient(145deg,#273e47,#182c35);border:1px solid #d8be7b;box-shadow:0 18px 60px #081216}
+  .vc-victorycard b{display:block;font-size:32px;color:#f3dfa7;margin-bottom:7px}
+  .vc-victorycard span{font-size:17px;color:#d3e0d5}
+  .vc-scoreboard{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;background:rgba(6,14,20,.72);pointer-events:auto}
+  .vc-scoreboard.show{display:flex}
+  .vc-scorecard{width:86%;max-height:76%;overflow:auto;padding:20px;border-radius:22px;background:linear-gradient(145deg,#263f4a,#162c37);border:1px solid rgba(217,195,137,.75);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .vc-scorehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;color:#f1dfaf;font-size:24px;font-weight:900}
+  .vc-scoreclose{min-width:96px;min-height:60px;border-radius:12px;border:1px solid #78939a;background:#344d58;color:white;font-size:15px;font-weight:800;pointer-events:auto;touch-action:manipulation}
+  .vc-score-row{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:9px;padding:12px 8px;border-bottom:1px solid rgba(255,255,255,.09);font-size:16px}
+  .vc-score-dot{width:12px;height:12px;border-radius:50%}.vc-score-name{font-weight:800}.vc-score-cities{color:#b7c7c6;font-size:13px}.vc-score-vp{font-weight:900;color:#ffe39e}
+  .vc-deployment{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(5,12,18,.76);backdrop-filter:blur(5px);pointer-events:auto}
+  .vc-deployment.show{display:flex}
+  .vc-deploy-card{width:88%;max-width:600px;padding:24px 22px 20px;border:1px solid rgba(222,196,132,.78);border-radius:24px;background:linear-gradient(150deg,#263f49,#142832);box-shadow:0 20px 70px rgba(0,0,0,.6)}
+  .vc-deploy-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+  .vc-deploy-kicker{font-size:12px;letter-spacing:1.5px;font-weight:900;color:#80dbbd}
+  .vc-deploy-title{margin:3px 0 0;font-size:27px;line-height:1.1;color:#f5e5bc;font-weight:900}
+  .vc-deploy-close{width:54px;height:54px;border:1px solid #78939a;border-radius:14px;background:#314a55;color:#fff;font-size:27px;pointer-events:auto;touch-action:manipulation}
+  .vc-deploy-meta{padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.05);color:#cad8d5;font-size:14px;line-height:1.35}
+  .vc-deploy-count-row{display:grid;grid-template-columns:68px 1fr 68px;align-items:center;gap:12px;margin:19px 0 9px;text-align:center}
+  .vc-deploy-adjust{width:68px;height:68px;border:1px solid #71929a;border-radius:16px;background:#304b57;color:#fff;font-size:31px;font-weight:800;pointer-events:auto;touch-action:manipulation}
+  .vc-deploy-count{display:block;color:#fff0c9;font-size:47px;line-height:1;font-weight:950;font-variant-numeric:tabular-nums}
+  .vc-deploy-count-label{display:block;margin-top:6px;color:#aebfbe;font-size:11px;letter-spacing:1px;font-weight:850}
+  .vc-deploy-slider{display:block;width:100%;height:38px;margin:4px 0 0;accent-color:#60d6ac;pointer-events:auto;touch-action:pan-x;cursor:pointer}
+  .vc-deploy-limits{display:flex;justify-content:space-between;color:#aebfbe;font-size:12px;font-weight:750;margin-top:-3px}
+  .vc-deploy-strength{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);color:#d7e2dc;font-size:13px;font-weight:800}
+  .vc-deploy-strength.can-capture{color:#9bf0cb}.vc-deploy-strength.cannot-capture{color:#f0c18e}
+  .vc-deploy-recommended{min-height:46px;padding:7px 10px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:#405c62;color:#f4e8c7;font-size:11px;font-weight:900;pointer-events:auto;touch-action:manipulation}
+  .vc-deploy-actions{display:grid;grid-template-columns:1fr 1.35fr;gap:10px;margin-top:14px}
+  .vc-deploy-action{min-height:70px;border-radius:15px;border:1px solid #718e95;background:#314a55;color:#fff;font-size:16px;font-weight:900;pointer-events:auto;touch-action:manipulation}
+  .vc-deploy-action.confirm{border-color:#83e4bd;background:linear-gradient(145deg,#328773,#206455);color:#f3fff9}
+  .vc-capital-action{display:none;width:100%;min-height:48px;margin:0 2px 7px;border:1px solid #e59d68;border-radius:12px;background:linear-gradient(145deg,#783e37,#5f302d);color:#fff0df;font:900 13px system-ui,sans-serif;letter-spacing:.4px;pointer-events:auto;touch-action:manipulation}
+  .vc-capital-action.visible{display:block}
+  .vc-capital-confirm{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(7,10,14,.82);backdrop-filter:blur(5px);pointer-events:auto}
+  .vc-capital-confirm.show{display:flex}
+  .vc-capital-card{width:88%;max-width:570px;padding:28px 24px;border:1px solid #e49b6d;border-radius:22px;background:linear-gradient(150deg,#432d31,#202d36);box-shadow:0 20px 70px rgba(0,0,0,.7);text-align:center}
+  .vc-capital-icon{font-size:42px}.vc-capital-title{margin:8px 0 12px;color:#ffe0c5;font-size:25px;font-weight:950}
+  .vc-capital-copy{margin:0 0 20px;color:#d4d8d6;font-size:16px;line-height:1.5}
+  .vc-capital-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .vc-capital-buttons button{min-height:70px;border-radius:14px;border:1px solid #79898e;background:#354850;color:#fff;font-size:15px;font-weight:900;pointer-events:auto;touch-action:manipulation}
+  .vc-capital-buttons .danger{border-color:#f2b18a;background:linear-gradient(145deg,#a05245,#7a352f);color:#fff6ec}
+  .vc-enter-city{flex:none;min-width:100px;min-height:54px;padding:6px 8px;border:1px solid #b0d68b;border-radius:12px;background:linear-gradient(145deg,#587b42,#395a32);color:#f6ffe9;font:900 12px/1.1 system-ui,sans-serif;pointer-events:auto;touch-action:manipulation}
+  .vc-enter-city:disabled{opacity:.42}.vc-edit .vc-enter-city{display:none}
+  .vc-city-interior{position:absolute;inset:0;z-index:9;display:none;flex-direction:column;gap:14px;overflow:auto;padding:22px 24px 28px;background:radial-gradient(ellipse at 50% 0%,#62835a,#283f3a 44%,#1c2e32 100%);pointer-events:auto;color:#f5eedc}
+  .vc-city-interior.show{display:flex}
+  .vc-interior-head{display:grid;grid-template-columns:122px 1fr;gap:12px;align-items:center}
+  .vc-city-back{min-height:78px;border:1px solid #b9d49a;border-radius:16px;background:#365846;color:#f7ffeb;font-size:14px;font-weight:950;pointer-events:auto;touch-action:manipulation}
+  .vc-interior-title{text-align:center}.vc-interior-title b{display:block;font-size:25px;color:#f6dfac}.vc-interior-title span{font-size:14px;color:#d0ddc6}
+  .vc-interior-resources{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .vc-interior-resources span{display:flex;justify-content:center;gap:8px;padding:9px;border-radius:12px;background:rgba(8,20,18,.38);font-size:16px;font-weight:900}
+  .vc-city-land{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(145px,1fr));gap:10px;padding:14px;border:2px solid rgba(214,197,142,.54);border-radius:22px;background:linear-gradient(145deg,#6f9257,#517743 52%,#42683d);box-shadow:inset 0 0 25px rgba(16,35,23,.35)}
+  .vc-city-land:before{content:"";position:absolute;left:0;right:0;top:48%;height:28px;background:linear-gradient(#c6b27a,#a48c5d);opacity:.75;transform:rotate(-5deg);z-index:0}
+  .vc-land-plot{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;min-width:0;border:1px solid rgba(240,231,190,.4);border-radius:16px;background:linear-gradient(145deg,rgba(26,44,32,.48),rgba(22,37,30,.74));box-shadow:0 4px 9px rgba(7,15,10,.2);text-align:center}
+  .vc-land-plot .art{font-size:56px;line-height:1}.vc-land-plot b{font-size:17px;letter-spacing:.5px}.vc-land-plot small{font-size:14px;color:#d8e2c9}
+  .vc-land-plot.barracks{background:linear-gradient(145deg,rgba(93,76,47,.8),rgba(49,55,40,.82))}.vc-land-plot.farm{background:linear-gradient(145deg,rgba(115,142,71,.76),rgba(60,91,49,.82))}.vc-land-plot.pasture{background:linear-gradient(145deg,rgba(93,126,71,.75),rgba(44,76,47,.82))}
+  .vc-city-buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .vc-building-card{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;padding:12px 9px 10px;border:1px solid rgba(225,211,165,.35);border-radius:16px;background:rgba(13,26,28,.58);text-align:center}
+  .vc-building-card .icon{font-size:30px}.vc-building-card b{font-size:15px;line-height:1.15}.vc-building-card small{min-height:34px;color:#c7d3c4;font-size:13px;line-height:1.25}
+  .vc-building-upgrade{width:100%;min-height:96px;border:1px solid #b6d68f;border-radius:12px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:14px;font-weight:950;line-height:1.2;pointer-events:auto;touch-action:manipulation}
+  .vc-building-upgrade:disabled{opacity:.46;filter:saturate(.55)}
+  .vc-guard-panel{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid rgba(225,211,165,.35);border-radius:16px;background:rgba(13,26,28,.58)}
+  .vc-guard-title{flex:1;display:flex;flex-direction:column;gap:6px}.vc-guard-title b{font-size:16px;color:#f2dfb3}.vc-guard-title small{font-size:13px;color:#c7d3c4}
+  .vc-guard-actions{display:flex;gap:8px}.vc-guard-actions button{width:110px;min-height:96px;border:1px solid #b6d68f;border-radius:12px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:13px;font-weight:950;line-height:1.2;pointer-events:auto;touch-action:manipulation}.vc-guard-actions button:disabled{opacity:.45}
+  .vc-interior-status{min-height:24px;margin:0 2px;color:#e6e3d5;font-size:14px;line-height:1.35}
+  .vc-city-interior .vc-editnote{display:none}
+`;
+
+
+function warpCoordinates(gridX, gridZ) {
+  return {
+    x: gridX + 0.14 * gridZ + 0.38 * Math.sin(gridZ * 0.55 + gridX * 0.2) + 0.18 * Math.sin(gridX * 0.9),
+    z: gridZ - 0.1 * gridX + 0.42 * Math.sin(gridX * 0.48 + gridZ * 0.22) + 0.15 * Math.cos(gridZ * 0.65)
+  };
+}
+
+function worldPosition(point) {
+  const gridX = (point.x - MAP_CENTER_X) / WORLD_SCALE;
+  const gridZ = (point.y - MAP_CENTER_Y) / WORLD_SCALE;
+  return warpCoordinates(gridX, gridZ);
+}
+
+function mapPosition(world) {
+  let gridX = world.x;
+  let gridZ = world.z;
+  for (let i = 0; i < 8; i += 1) {
+    const estimate = warpCoordinates(gridX, gridZ);
+    gridX += world.x - estimate.x;
+    gridZ += world.z - estimate.z;
+  }
+  return {
+    x: gridX * WORLD_SCALE + MAP_CENTER_X,
+    y: gridZ * WORLD_SCALE + MAP_CENTER_Y
+  };
+}
+
+function ownerColor(owner, config) {
+  if (owner === PLAYER_FACTION) return config.playerColor || FACTION_TINT.player;
+  if (owner === 'bot_ember') return config.botEmberColor || FACTION_TINT.bot_ember;
+  if (owner === 'bot_iris') return config.botIrisColor || FACTION_TINT.bot_iris;
+  if (owner === 'bot_azure') return config.botAzureColor || FACTION_TINT.bot_azure;
+  if (owner === 'bot_jade') return config.botJadeColor || FACTION_TINT.bot_jade;
+  if (owner === 'bot_ash') return config.botAshColor || FACTION_TINT.bot_ash;
+  if (owner === 'bot_sand') return config.botSandColor || FACTION_TINT.bot_sand;
+  return config.neutralColor || FACTION_TINT.neutral;
+}
+
+function makeRoundedLabel(THREE, width = 256, height = 88) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.renderOrder = 20;
+  return { canvas, context, texture, sprite };
+}
+
+function drawActionMarker(context, markerType) {
+  if (!markerType) return;
+  const x = 230;
+  const y = 62;
+  const attackable = markerType === 'attackable';
+  const capital = markerType === 'capital';
+  context.save();
+  context.beginPath();
+  context.arc(x, y, 17, 0, Math.PI * 2);
+  context.fillStyle = attackable ? '#278b6b' : capital ? '#39729a' : '#874552';
+  context.fill();
+  context.strokeStyle = 'rgba(255,255,255,.8)';
+  context.lineWidth = 2;
+  context.stroke();
+  context.lineCap = 'round';
+
+  if (attackable) {
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(x - 8, y - 9);
+    context.lineTo(x + 8, y + 7);
+    context.moveTo(x + 8, y - 9);
+    context.lineTo(x - 8, y + 7);
+    context.moveTo(x - 3, y - 1);
+    context.lineTo(x - 8, y + 3);
+    context.moveTo(x + 3, y - 1);
+    context.lineTo(x + 8, y + 3);
+    context.moveTo(x + 5, y + 4);
+    context.lineTo(x + 8, y + 8);
+    context.moveTo(x - 5, y + 4);
+    context.lineTo(x - 8, y + 8);
+    context.stroke();
+  } else if (capital) {
+    context.fillStyle = '#ffffff';
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(x, y - 11);
+    context.lineTo(x + 9, y - 7);
+    context.lineTo(x + 7, y + 3);
+    context.lineTo(x, y + 10);
+    context.lineTo(x - 7, y + 3);
+    context.lineTo(x - 9, y - 7);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = '#39729a';
+    context.lineWidth = 2.4;
+    context.beginPath();
+    context.moveTo(x - 4, y - 1);
+    context.lineTo(x - 1, y + 2);
+    context.lineTo(x + 5, y - 4);
+    context.stroke();
+  } else {
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(x, y - 2, 6.5, Math.PI, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = '#ffffff';
+    context.beginPath();
+    context.roundRect(x - 8, y - 2, 16, 13, 3);
+    context.fill();
+    context.fillStyle = '#874552';
+    context.beginPath();
+    context.arc(x, y + 3, 1.7, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
+function paintLabel(label, title, detail, tint, markerType = null) {
+  const { canvas, context } = label;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = 'rgba(17,29,38,0.9)';
+  context.beginPath();
+  context.roundRect(4, 5, canvas.width - 8, canvas.height - 10, 18);
+  context.fill();
+  context.strokeStyle = tint;
+  context.lineWidth = 4;
+  context.stroke();
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = '#f4e7c5';
+  context.font = 'bold 26px system-ui, sans-serif';
+  context.fillText(title, canvas.width / 2, 31, canvas.width - 22);
+  context.fillStyle = '#d6e4dc';
+  context.font = 'bold 22px system-ui, sans-serif';
+  context.fillText(detail, markerType ? 112 : canvas.width / 2, 62, markerType ? 190 : canvas.width - 22);
+  drawActionMarker(context, markerType);
+  label.texture.needsUpdate = true;
+}
+
+function createContactShadow(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(64, 64, 6, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(29,39,29,0.46)');
+  gradient.addColorStop(0.42, 'rgba(34,45,32,0.25)');
+  gradient.addColorStop(1, 'rgba(34,45,32,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  const geometry = new THREE.CircleGeometry(1, 24);
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide });
+  return { geometry, material, texture };
+}
+
+function createIslandLayer(THREE, scene, options) {
+  const { radiusX, radiusZ, y, phase = 0, material, centerX = 0, centerZ = 0 } = options;
+  const shape = new THREE.Shape();
+  const steps = 72;
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (i / steps) * Math.PI * 2;
+    const ripple = 1 + 0.035 * Math.sin(angle * 3 + phase) + 0.025 * Math.cos(angle * 7 - phase) + 0.012 * Math.sin(angle * 11 + phase * 2);
+    const x = centerX + Math.cos(angle) * radiusX * ripple;
+    const z = centerZ + Math.sin(angle) * radiusZ * ripple;
+    const px = x;
+    const py = -z;
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  }
+  shape.closePath();
+  const geometry = new THREE.ShapeGeometry(shape, 1);
+  const vertices = geometry.attributes.position;
+  const uvs = geometry.attributes.uv;
+  for (let index = 0; index < vertices.count; index += 1) {
+    const x = vertices.getX(index);
+    const yOnShape = vertices.getY(index);
+    uvs.setXY(index, (x - centerX) / (radiusX * 2) + 0.5, (yOnShape + centerZ) / (radiusZ * 2) + 0.5);
+  }
+  uvs.needsUpdate = true;
+  const island = new THREE.Mesh(geometry, material);
+  island.rotation.x = -Math.PI / 2;
+  island.position.y = y;
+  island.receiveShadow = false;
+  scene.add(island);
+  return island;
+}
+
+function createLake(THREE, scene, centerX, centerZ, radiusX, radiusZ, sandMaterial, waterMaterial) {
+  const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 40), sandMaterial);
+  shore.rotation.x = -Math.PI / 2;
+  shore.position.set(centerX, -0.065, centerZ);
+  shore.scale.set(radiusX + 0.16, radiusZ + 0.16, 1);
+  scene.add(shore);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 40), waterMaterial);
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(centerX, -0.04, centerZ);
+  water.scale.set(radiusX, radiusZ, 1);
+  scene.add(water);
+}
+
+function createRouteDots(THREE, scene, territories, positions) {
+  const dots = [];
+  for (const city of territories) {
+    const from = positions.get(city.id);
+    for (const neighborId of city.neighbors) {
+      const other = territories.find((entry) => entry.id === neighborId);
+      if (!other || other.id <= city.id) continue;
+      const to = positions.get(other.id);
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const distance = Math.hypot(dx, dz);
+      const count = Math.max(5, Math.floor(distance / 0.23));
+      for (let index = 1; index < count; index += 1) {
+        const t = index / count;
+        const curve = Math.sin(t * Math.PI) * 0.075;
+        const perpendicularX = distance ? -dz / distance : 0;
+        const perpendicularZ = distance ? dx / distance : 0;
+        dots.push(new THREE.Vector3(
+          from.x + dx * t + perpendicularX * curve,
+          0.075,
+          from.z + dz * t + perpendicularZ * curve
+        ));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(dots);
+  const material = new THREE.PointsMaterial({ color: '#806b4c', size: 0.075, sizeAttenuation: true, transparent: true, opacity: 0.42, depthWrite: false });
+  const routes = new THREE.Points(geometry, material);
+  routes.renderOrder = 2;
+  scene.add(routes);
+  return routes;
+}
+
+function mergeStaticMeshes(THREE, group, keepMeshes) {
+  group.updateMatrixWorld(true);
+  const batches = new Map();
+  for (const child of [...group.children]) {
+    if (!child.isMesh || keepMeshes.has(child) || Array.isArray(child.material)) continue;
+    const material = child.material;
+    let batch = batches.get(material);
+    if (!batch) {
+      batch = { positions: [], normals: [] };
+      batches.set(material, batch);
+    }
+    child.updateMatrix();
+    const transformed = child.geometry.clone();
+    transformed.applyMatrix4(child.matrix);
+    const expanded = transformed.index ? transformed.toNonIndexed() : transformed;
+    batch.positions.push(...expanded.attributes.position.array);
+    batch.normals.push(...expanded.attributes.normal.array);
+    if (expanded !== transformed) transformed.dispose();
+    expanded.dispose();
+    group.remove(child);
+    child.geometry.dispose();
+  }
+  for (const [material, batch] of batches) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(batch.positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(batch.normals, 3));
+    geometry.computeBoundingSphere();
+    group.add(new THREE.Mesh(geometry, material));
+  }
+}
+
+function clipRegionToBisector(polygon, center, other) {
+  const nx = other.x - center.x;
+  const nz = other.z - center.z;
+  const limit = (other.x * other.x + other.z * other.z - center.x * center.x - center.z * center.z) * 0.5;
+  const signed = (point) => nx * point.x + nz * point.z - limit;
+  const output = [];
+  for (let i = 0; i < polygon.length; i += 1) {
+    const current = polygon[i];
+    const previous = polygon[(i + polygon.length - 1) % polygon.length];
+    const currentValue = signed(current);
+    const previousValue = signed(previous);
+    const currentInside = currentValue <= 0;
+    const previousInside = previousValue <= 0;
+    if (currentInside !== previousInside) {
+      const t = previousValue / (previousValue - currentValue);
+      output.push({ x: previous.x + (current.x - previous.x) * t, z: previous.z + (current.z - previous.z) * t });
+    }
+    if (currentInside) output.push(current);
+  }
+  return output;
+}
+
+function createTerritoryRegions(THREE, scene, territories, positions, config) {
+  const islandPolygon = [];
+  for (let i = 0; i < 80; i += 1) {
+    const angle = (i / 80) * Math.PI * 2;
+    const ripple = 1 + 0.035 * Math.sin(angle * 3 + 0.3) + 0.025 * Math.cos(angle * 7 - 0.3) + 0.012 * Math.sin(angle * 11 + 0.6);
+    islandPolygon.push({ x: Math.cos(angle) * 40.1 * ripple, z: Math.sin(angle) * 39.9 * ripple });
+  }
+  const regions = new Map();
+  for (const city of territories) {
+    const center = positions.get(city.id);
+    let polygon = islandPolygon.map((point) => ({ ...point }));
+    for (const otherCity of territories) {
+      if (otherCity.id === city.id) continue;
+      polygon = clipRegionToBisector(polygon, center, positions.get(otherCity.id));
+      if (polygon.length < 3) break;
+    }
+    if (polygon.length < 3) continue;
+    const shape = new THREE.Shape();
+    shape.moveTo(polygon[0].x, -polygon[0].z);
+    for (let i = 1; i < polygon.length; i += 1) shape.lineTo(polygon[i].x, -polygon[i].z);
+    shape.closePath();
+    const fill = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape),
+      new THREE.MeshBasicMaterial({ color: ownerColor(city.owner, config), transparent: true, opacity: city.owner === 'neutral' ? 0.025 : 0.075, side: THREE.DoubleSide, depthWrite: false })
+    );
+    fill.rotation.x = -Math.PI / 2;
+    fill.position.y = -0.075;
+    fill.renderOrder = 1;
+    scene.add(fill);
+    const lineGeometry = new THREE.BufferGeometry().setFromPoints(polygon.map((point) => new THREE.Vector3(point.x, -0.022, point.z)));
+    const line = new THREE.LineLoop(lineGeometry, new THREE.LineDashedMaterial({
+      color: ownerColor(city.owner, config), dashSize: 0.24, gapSize: 0.14,
+      transparent: true, opacity: city.owner === 'neutral' ? 0.22 : 0.7, depthWrite: false
+    }));
+    line.computeLineDistances();
+    line.renderOrder = 4;
+    scene.add(line);
+    regions.set(city.id, { fill, line, owner: city.owner, tint: ownerColor(city.owner, config) });
+  }
+  return regions;
+}
+
+function disposeTerritoryRegions(scene, regions) {
+  for (const region of regions.values()) {
+    scene.remove(region.fill);
+    scene.remove(region.line);
+    region.fill.geometry.dispose();
+    region.fill.material.dispose();
+    region.line.geometry.dispose();
+    region.line.material.dispose();
+  }
+}
+
+function createFortress(THREE, owner, config, level = 1) {
+  const group = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({ color: '#c6c2a9', roughness: 0.9 });
+  const shadowStone = new THREE.MeshStandardMaterial({ color: '#837e6e', roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#987047', roughness: 0.92 });
+  const darkWood = new THREE.MeshStandardMaterial({ color: '#5b422f', roughness: 0.95 });
+  const roof = new THREE.MeshStandardMaterial({ color: level >= 5 ? '#c89a4c' : '#765844', roughness: 0.82, metalness: level >= 5 ? 0.18 : 0.02 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#e7bd68', roughness: 0.46, metalness: 0.48 });
+  const flag = new THREE.MeshStandardMaterial({ color: ownerColor(owner, config), side: THREE.DoubleSide, roughness: 0.7 });
+  const torchMaterial = new THREE.MeshStandardMaterial({ color: '#ffb842', emissive: '#ff6d24', emissiveIntensity: 1.8, roughness: 0.35 });
+  const body = new THREE.Group();
+  const flagCloths = [];
+  const torches = [];
+  group.add(body);
+
+  const addMesh = (parent, geometry, material, x, y, z, rotationY = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = rotationY;
+    parent.add(mesh);
+    return mesh;
+  };
+  const addBanner = (parent, x, y, z, width = 0.26, height = 0.16) => {
+    addMesh(parent, new THREE.CylinderGeometry(0.014, 0.021, height * 2.1, 5), shadowStone, x, y, z);
+    const cloth = addMesh(parent, new THREE.PlaneGeometry(width, height), flag, x + width * 0.34, y + height * 0.63, z);
+    cloth.userData.wavePhase = x * 3 + z * 2;
+    flagCloths.push(cloth);
+  };
+  const addTower = (parent, x, z, height, capMaterial = roof, flagged = false) => {
+    const tower = addMesh(parent, new THREE.CylinderGeometry(0.135, 0.17, height, 7), stone, x, 0.18 + height / 2, z);
+    tower.rotation.y = Math.PI / 8;
+    const capHeight = Math.max(0.22, height * 0.42);
+    addMesh(parent, new THREE.ConeGeometry(0.205, capHeight, 7), capMaterial, x, 0.18 + height + capHeight / 2 - 0.02, z);
+    if (flagged) addBanner(parent, x + 0.13, 0.18 + height + capHeight + 0.12, z, 0.24, 0.14);
+  };
+
+  // A new level-1 holding is a humble timber barracks, not a miniature castle.
+  const barracks = new THREE.Group();
+  body.add(barracks);
+  if (level >= 2) {
+    barracks.position.set(-0.31, 0, 0.25);
+    barracks.scale.setScalar(0.68);
+  }
+  addMesh(barracks, new THREE.BoxGeometry(0.76, 0.13, 0.66), shadowStone, 0, 0.12, 0);
+  addMesh(barracks, new THREE.BoxGeometry(0.55, 0.4, 0.48), wood, 0, 0.38, 0);
+  addMesh(barracks, new THREE.ConeGeometry(0.48, 0.32, 4), darkWood, 0, 0.74, 0, Math.PI / 4);
+  addMesh(barracks, new THREE.BoxGeometry(0.12, 0.19, 0.035), darkWood, 0, 0.25, 0.254);
+  for (const x of [-0.16, 0.16]) {
+    addMesh(barracks, new THREE.BoxGeometry(0.075, 0.09, 0.025), shadowStone, x, 0.47, 0.25);
+  }
+  addMesh(barracks, new THREE.BoxGeometry(0.1, 0.24, 0.1), shadowStone, -0.17, 0.89, -0.12);
+  // A few low palisade posts make the starter camp read as a military outpost.
+  for (const x of [-0.48, -0.25, 0.25, 0.48]) {
+    addMesh(barracks, new THREE.ConeGeometry(0.055, 0.25, 5), wood, x, 0.19, 0.43);
+  }
+  addBanner(barracks, 0.35, 0.74, -0.12, 0.24, 0.15);
+  const torchGeometry = new THREE.SphereGeometry(0.055, 7, 6);
+  const barracksTorch = addMesh(barracks, torchGeometry, torchMaterial, 0.32, 0.36, 0.29);
+  torches.push(barracksTorch);
+  mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches]));
+
+  if (level >= 2) {
+    const keep = new THREE.Group();
+    body.add(keep);
+    addMesh(keep, new THREE.BoxGeometry(0.64, 0.18, 0.68), shadowStone, 0.16, 0.18, -0.12);
+    addMesh(keep, new THREE.BoxGeometry(0.48, 0.82, 0.48), stone, 0.16, 0.66, -0.12);
+    addMesh(keep, new THREE.ConeGeometry(0.39, 0.34, 4), roof, 0.16, 1.24, -0.12, Math.PI / 4);
+    addMesh(keep, new THREE.BoxGeometry(0.1, 0.15, 0.025), shadowStone, 0.16, 0.7, 0.128);
+    addMesh(keep, new THREE.BoxGeometry(0.19, 0.29, 0.04), darkWood, 0.16, 0.34, 0.135);
+    addBanner(keep, 0.43, 1.16, -0.24, 0.25, 0.16);
+    mergeStaticMeshes(THREE, keep, new Set(flagCloths));
+  }
+
+  if (level >= 3) {
+    const walls = new THREE.Group();
+    body.add(walls);
+    const wallPieces = [
+      [new THREE.BoxGeometry(1.05, 0.28, 0.13), 0, 0.37, -0.58],
+      [new THREE.BoxGeometry(0.8, 0.28, 0.13), -0.13, 0.37, 0.58],
+      [new THREE.BoxGeometry(0.13, 0.28, 1.03), -0.58, 0.37, 0],
+      [new THREE.BoxGeometry(0.13, 0.28, 1.03), 0.58, 0.37, 0]
+    ];
+    for (const [geometry, x, y, z] of wallPieces) addMesh(walls, geometry, stone, x, y, z);
+    for (const x of [-0.58, 0.58]) {
+      for (const z of [-0.58, 0.58]) {
+        addTower(walls, x, z, 0.65, roof, x === 0.58 && z === -0.58);
+      }
+    }
+    // A raised gatehouse replaces the simple camp entrance.
+    addMesh(walls, new THREE.BoxGeometry(0.32, 0.4, 0.15), darkWood, 0, 0.34, 0.63);
+    addMesh(walls, new THREE.BoxGeometry(0.52, 0.12, 0.2), stone, 0, 0.61, 0.62);
+    for (const [x, z] of [[-0.33, -0.58], [0.33, -0.58], [-0.33, 0.58], [0.33, 0.58]]) {
+      addMesh(walls, new THREE.BoxGeometry(0.12, 0.11, 0.12), stone, x, 0.57, z);
+    }
+    mergeStaticMeshes(THREE, walls, new Set(flagCloths));
+  }
+
+  if (level >= 4) {
+    const highKeep = new THREE.Group();
+    body.add(highKeep);
+    addMesh(highKeep, new THREE.BoxGeometry(0.54, 0.16, 0.56), shadowStone, 0, 0.3, -0.08);
+    addMesh(highKeep, new THREE.BoxGeometry(0.4, 1.08, 0.4), stone, 0, 0.86, -0.08);
+    addMesh(highKeep, new THREE.ConeGeometry(0.37, 0.38, 4), roof, 0, 1.59, -0.08, Math.PI / 4);
+    for (const y of [0.64, 1.0, 1.31]) {
+      addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.14, 0.025), shadowStone, 0, y, 0.132);
+    }
+    addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.13, 0.025), shadowStone, -0.11, 0.45, 0.132);
+    addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.13, 0.025), shadowStone, 0.11, 0.45, 0.132);
+    addBanner(highKeep, 0.24, 1.65, -0.08, 0.28, 0.17);
+    mergeStaticMeshes(THREE, highKeep, new Set(flagCloths));
+  }
+
+  if (level >= 5) {
+    const royalAccents = new THREE.Group();
+    body.add(royalAccents);
+    // Gold roof caps and a crown-like finial make the late fortress unmistakable.
+    for (const [x, z] of [[-0.58, -0.58], [0.58, 0.58]]) addTower(royalAccents, x, z, 0.91, roof, true);
+    addMesh(royalAccents, new THREE.ConeGeometry(0.1, 0.28, 6), gold, 0, 1.92, -0.08);
+    addMesh(royalAccents, new THREE.SphereGeometry(0.07, 8, 6), gold, 0, 2.08, -0.08);
+    if (level >= 10) {
+      addMesh(royalAccents, new THREE.TorusGeometry(0.24, 0.035, 6, 12), gold, 0, 1.64, -0.08);
+      addBanner(royalAccents, -0.35, 1.35, 0.33, 0.24, 0.16);
+    }
+    mergeStaticMeshes(THREE, royalAccents, new Set(flagCloths));
+  }
+
+  group.userData.body = body;
+  group.userData.flagMaterial = flag;
+  group.userData.flagCloths = flagCloths;
+  group.userData.torchMaterial = torchMaterial;
+  group.userData.torches = torches;
+  return group;
+}
+
+function disposeObjectTree(root) {
+  const geometries = new Set();
+  const materials = new Set();
+  root.traverse((object) => {
+    if (object.geometry) geometries.add(object.geometry);
+    const assigned = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+    for (const material of assigned) materials.add(material);
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+}
+
+function createTree(THREE, materials) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.58, 6), materials.trunk);
+  trunk.position.y = 0.31;
+  tree.add(trunk);
+  const lower = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.75, 6), materials.leaves);
+  lower.position.y = 0.77;
+  tree.add(lower);
+  const upper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 6), materials.leavesLight);
+  upper.position.y = 1.18;
+  tree.add(upper);
+  tree.userData.lowerCanopy = lower;
+  tree.userData.upperCanopy = upper;
+  return tree;
+}
+
+function createDeer(THREE, materials) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), materials.animal);
+  body.scale.set(1.35, 0.72, 0.74);
+  body.position.y = 0.48;
+  group.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.38, 7), materials.animal);
+  neck.position.set(0.25, 0.66, 0);
+  neck.rotation.z = -0.38;
+  group.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7), materials.animalLight);
+  head.position.set(0.39, 0.82, 0);
+  group.add(head);
+  for (const x of [-0.15, 0.16]) {
+    for (const z of [-0.13, 0.13]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.36, 5), materials.animalDark);
+      leg.position.set(x, 0.2, z);
+      group.add(leg);
+    }
+  }
+  for (const z of [-0.06, 0.06]) {
+    const antler = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.25, 4), materials.animalLight);
+    antler.position.set(0.38, 1.0, z);
+    antler.rotation.z = -0.3;
+    group.add(antler);
+  }
+  return group;
+}
+
+function createFarmField(THREE, materials) {
+  const field = new THREE.Group();
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshStandardMaterial({ color: '#765b3d', roughness: 1 }));
+  soil.rotation.x = -Math.PI / 2;
+  soil.position.y = 0.012;
+  soil.scale.set(0.95, 0.62, 1);
+  field.add(soil);
+  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.04, 0.42, 5), materials.wood, 12);
+  const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.22, 4), materials.leavesLight, 12);
+  const dummy = new THREE.Object3D();
+  let index = 0;
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 4; column += 1) {
+      const x = (column - 1.5) * 0.25;
+      const z = (row - 1) * 0.27;
+      dummy.position.set(x, 0.23, z);
+      dummy.rotation.set(0, 0, ((row + column) % 2 ? 1 : -1) * 0.08);
+      dummy.scale.set(1, 0.8 + ((row + column) % 3) * 0.1, 1);
+      dummy.updateMatrix();
+      stem.setMatrixAt(index, dummy.matrix);
+      dummy.position.y = 0.39;
+      dummy.scale.setScalar(0.7 + ((row + column) % 3) * 0.12);
+      dummy.updateMatrix();
+      leaf.setMatrixAt(index, dummy.matrix);
+      index += 1;
+    }
+  }
+  stem.instanceMatrix.needsUpdate = true;
+  leaf.instanceMatrix.needsUpdate = true;
+  field.add(stem, leaf);
+  field.userData.crops = [stem, leaf];
+  return field;
+}
+
+function createSoldier(THREE, materials, toolType = 'spear') {
+  const soldier = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.28, 7), materials.soldierBody);
+  body.position.y = 0.31;
+  soldier.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), materials.skin);
+  head.position.y = 0.52;
+  soldier.add(head);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56), materials.helmet);
+  helmet.position.y = 0.57;
+  soldier.add(helmet);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.24, 5), materials.soldierBody);
+  arm.position.set(0.13, 0.34, 0);
+  arm.rotation.z = -0.45;
+  soldier.add(arm);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.15, 0.11), materials.boots);
+  legs.position.y = 0.08;
+  soldier.add(legs);
+
+  const tool = new THREE.Group();
+  tool.position.set(0.19, 0.29, 0.03);
+  if (toolType === 'axe') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.42, 5), materials.wood);
+    handle.rotation.z = -0.35;
+    tool.add(handle);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.045), materials.metal);
+    blade.position.set(0.08, 0.13, 0);
+    blade.rotation.z = -0.35;
+    tool.add(blade);
+  } else if (toolType === 'hoe') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.46, 5), materials.wood);
+    handle.rotation.z = -0.35;
+    tool.add(handle);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), materials.metal);
+    blade.position.set(0.12, 0.19, 0);
+    blade.rotation.z = 0.12;
+    tool.add(blade);
+  } else {
+    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.55, 5), materials.wood);
+    spear.rotation.z = -0.1;
+    tool.add(spear);
+    const point = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), materials.metal);
+    point.position.set(0.03, 0.3, 0);
+    tool.add(point);
+  }
+  soldier.add(tool);
+  soldier.userData.tool = tool;
+  return soldier;
+}
+
+function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.27, 6), bodyMaterial);
+  body.position.y = 0.26;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), helmetMaterial);
+  head.position.y = 0.44;
+  group.add(head);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 5), helmetMaterial);
+  cap.position.y = 0.52;
+  group.add(cap);
+  const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.48, 4), weaponMaterial);
+  spear.position.set(0.13, 0.38, 0.01);
+  spear.rotation.z = -0.08;
+  group.add(spear);
+  return group;
+}
+
+function createHorse(THREE, materials, armored = false) {
+  const horse = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.29, 9, 8), armored ? materials.horseArmor : materials.horse);
+  body.scale.set(1.55, 0.82, 0.82);
+  body.position.y = 0.45;
+  horse.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.4, 7), armored ? materials.horseArmor : materials.horse);
+  neck.position.set(0.32, 0.68, 0);
+  neck.rotation.z = -0.42;
+  horse.add(neck);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.16), armored ? materials.horseArmor : materials.horse);
+  head.position.set(0.48, 0.88, 0);
+  horse.add(head);
+  for (const x of [-0.2, 0.2]) {
+    for (const z of [-0.13, 0.13]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.42, 5), materials.horseDark);
+      leg.position.set(x, 0.2, z);
+      horse.add(leg);
+    }
+  }
+  const rider = createSoldier(THREE, materials, 'spear');
+  rider.scale.setScalar(0.78);
+  rider.position.set(-0.02, 0.71, 0);
+  horse.add(rider);
+  return horse;
+}
+
+function addStyle(root) {
+  const style = document.createElement('style');
+  style.textContent = HUD_CSS;
+  root.appendChild(style);
+  return style;
+}
+
+function createHud(root, mode) {
+  const hud = document.createElement('div');
+  hud.className = `vc-hud${mode === 'edit' ? ' vc-edit' : ''}`;
+  hud.innerHTML = `
+    <div class="vc-top">
+      <div class="vc-headrow"><h1 class="vc-title">VẠN THÀNH CHIẾN KỲ</h1><button class="vc-home-button" data-action="home" aria-label="Trở về thành chính">⌂ VỀ THÀNH CHÍNH</button></div>
+      <div class="vc-card vc-stats">
+        <div class="vc-stat"><b data-field="cities">1 / 81</b><span>THÀNH</span></div>
+        <div class="vc-stat"><b data-field="army">250</b><span>QUÂN TA</span></div>
+        <button class="vc-stat vc-score-button" data-action="scoreboard" aria-label="Mở bảng xếp hạng VP"><b data-field="vp">20</b><span>VP · BXH</span></button>
+        <div class="vc-stat"><b data-field="gold">100</b><span>VÀNG</span></div>
+      </div>
+      <div class="vc-card vc-resources">
+        <div class="vc-resource"><em>🪵</em><b data-field="wood">100</b></div>
+        <div class="vc-resource"><em>🍖</em><b data-field="food">500</b></div>
+        <div class="vc-resource"><em>👷</em><b data-field="workers">0</b></div>
+      </div>
+      <div class="vc-map-legend"><span><b class="ready">⚔</b> Đánh được</span><span><b class="blocked">🔒</b> Chưa thể</span><span><b class="capital">🛡</b> Thủ đô</span></div>
+    </div>
+    <div class="vc-card vc-bottom">
+      <div class="vc-cityline"><div class="vc-cityname" data-field="city">CHỌN THÀNH</div><button class="vc-select-source" data-action="select-source" type="button" aria-pressed="false">ĐỔI NGUỒN</button><button class="vc-enter-city" data-action="enter-city" type="button">VÀO THÀNH</button><div class="vc-citystats" data-field="cityStats">Chạm thành của bạn</div></div>
+      <button class="vc-capital-action" type="button" data-action="abandon-capital">🛡 BỎ BẢO HỘ THÀNH CHÍNH</button>
+      <div class="vc-status" data-field="status">Chọn thành ta → thành địch để chỉnh quân · ĐỔI NGUỒN để chọn lại.</div>
+      <div class="vc-actions">
+        <button class="vc-action primary" data-action="upgrade"><b>NÂNG CẤP</b><span data-field="upgradeCost">9 vàng + 40 gỗ</span></button>
+        <button class="vc-action wood" data-action="wood"><b>ĐỐN CÂY</b><span>1 lính · tối đa 500 gỗ/chuyến</span></button>
+        <button class="vc-action food" data-action="food"><b>SĂN THÚ</b><span>1 lính · tối đa 500 thức ăn</span></button>
+        <button class="vc-action farm" data-action="farm"><b>TRỒNG TRỌT</b><span data-field="farmRate">1 lính · tối đa 500 thức ăn</span></button>
+      </div>
+      <div class="vc-editnote">KÉO THÀNH để sắp xếp bản đồ<br>KÉO nền để di chuyển · cuộn để thu phóng</div>
+    </div>
+    <div class="vc-city-interior" data-field="cityInterior">
+      <div class="vc-interior-head"><button class="vc-city-back" data-action="city-back">← BẢN ĐỒ</button><div class="vc-interior-title"><b data-field="interiorName">THÀNH</b><span data-field="interiorStats">Cấp 1 · 250 lính</span></div>
+        <div class="vc-interior-resources"><span>🪙 <b data-field="interiorGold">100</b></span><span>🪵 <b data-field="interiorWood">100</b></span><span>🍖 <b data-field="interiorFood">500</b></span></div>
+      </div>
+      <div class="vc-city-land">
+        <div class="vc-land-plot barracks"><span class="art">🛡️</span><b>TRẠI LÍNH</b><small data-field="plotBarracks">Cấp 1</small></div>
+        <div class="vc-land-plot farm"><span class="art">🌾</span><b>RUỘNG</b><small data-field="plotFarm">Đất trống</small></div>
+        <div class="vc-land-plot pasture"><span class="art">🐑</span><b>CHĂN NUÔI</b><small data-field="plotPasture">Đất trống</small></div>
+        <div class="vc-land-plot"><span class="art">🌳</span><b>RÌA RỪNG</b><small>Gỗ dùng chung</small></div>
+        <div class="vc-land-plot"><span class="art">🛖</span><b>KHO LƯƠNG</b><small>Vàng · gỗ · thức ăn</small></div>
+        <div class="vc-land-plot"><span class="art">🏞️</span><b>ĐẤT TRỐNG</b><small>Mở rộng khu thành</small></div>
+      </div>
+      <div class="vc-city-buildings">
+        <div class="vc-building-card"><span class="icon">🛡️</span><b>TRẠI LÍNH · <span data-field="barracksLevel">Cấp 1</span></b><small data-field="barracksEffect">5 lính/giây</small><button class="vc-building-upgrade" data-building="barracks">NÂNG TRẠI</button></div>
+        <div class="vc-building-card"><span class="icon">🌾</span><b>RUỘNG · <span data-field="farmLevel">Cấp 0</span></b><small data-field="farmEffect">6 thức ăn/đội/giây</small><button class="vc-building-upgrade" data-building="farm">KHAI KHẨN RUỘNG</button></div>
+        <div class="vc-building-card"><span class="icon">🐄</span><b>ĐỒNG CỎ · <span data-field="pastureLevel">Cấp 0</span></b><small data-field="pastureEffect">0 thức ăn/giây</small><button class="vc-building-upgrade" data-building="pasture">MỞ ĐỒNG CỎ</button></div>
+      </div>
+      <div class="vc-guard-panel"><div class="vc-guard-title"><b>ĐỒN CANH NGOÀI THÀNH</b><small data-field="guardStatus">0 lính tuần vòng ngoài</small></div><div class="vc-guard-actions"><button data-action="guard-out">ĐIỀU 1 LÍNH RA NGOÀI</button><button data-action="guard-in">THU 1 LÍNH VỀ</button></div></div>
+      <div class="vc-interior-status" data-field="interiorStatus"></div>
+    </div>
+    <div class="vc-victory"><div class="vc-victorycard"><b>THỐNG NHẤT VẠN THÀNH!</b><span>Các lãnh chúa đã thất thủ.</span></div></div>
+    <div class="vc-scoreboard"><div class="vc-scorecard"><div class="vc-scorehead"><span>BẢNG XẾP HẠNG VP</span><button class="vc-scoreclose" data-action="close-scoreboard">ĐÓNG</button></div><div data-field="rankings"></div></div></div>
+    <div class="vc-deployment"><div class="vc-deploy-card" role="dialog" aria-modal="true" aria-labelledby="vc-deploy-title">
+      <div class="vc-deploy-head"><div><div class="vc-deploy-kicker">LỆNH XUẤT CHINH</div><h2 class="vc-deploy-title" id="vc-deploy-title" data-field="deployTitle">CHỌN MỤC TIÊU</h2></div><button class="vc-deploy-close" type="button" data-action="deploy-close" aria-label="Đóng">×</button></div>
+      <div class="vc-deploy-meta" data-field="deployMeta"></div>
+      <div class="vc-deploy-count-row"><button class="vc-deploy-adjust" type="button" data-action="troop-minus" aria-label="Giảm quân">−</button><div><strong class="vc-deploy-count" data-field="deployCount">1</strong><span class="vc-deploy-count-label">QUÂN SẼ ĐI</span></div><button class="vc-deploy-adjust" type="button" data-action="troop-plus" aria-label="Tăng quân">+</button></div>
+      <input class="vc-deploy-slider" type="range" min="1" max="1" step="1" value="1" data-action="troop-slider" aria-label="Chọn số quân điều động">
+      <div class="vc-deploy-limits"><span>1 quân</span><span data-field="deployMax">1 tối đa</span></div>
+      <div class="vc-deploy-strength"><span data-field="deployStrength">LỰC ĐÁNH · PHÒNG THỦ</span><button class="vc-deploy-recommended" type="button" data-action="troop-recommended">ĐỦ ĐỂ CHIẾM</button></div>
+      <div class="vc-deploy-meta" data-field="deployAdvice"></div>
+      <div class="vc-deploy-actions"><button class="vc-deploy-action" type="button" data-action="deploy-cancel">HỦY</button><button class="vc-deploy-action confirm" type="button" data-action="deploy-confirm">ĐIỀU QUÂN</button></div>
+    </div></div>
+    <div class="vc-capital-confirm"><div class="vc-capital-card" role="dialog" aria-modal="true" aria-labelledby="vc-capital-title"><div class="vc-capital-icon">🛡️</div><h2 class="vc-capital-title" id="vc-capital-title">BỎ BẢO HỘ THÀNH CHÍNH?</h2><p class="vc-capital-copy">Sau khi xác nhận, các phe địch có thể đánh chiếm thủ đô. Quyết định này không thể hoàn tác trong ván đấu.</p><div class="vc-capital-buttons"><button type="button" data-action="capital-cancel">GIỮ BẢO HỘ</button><button class="danger" type="button" data-action="capital-confirm">BỎ BẢO HỘ</button></div></div></div>
+  `;
+  root.appendChild(hud);
+  const field = (name) => hud.querySelector(`[data-field="${name}"]`);
+  return {
+    root: hud,
+    fields: {
+      cities: field('cities'), army: field('army'), vp: field('vp'), gold: field('gold'), wood: field('wood'),
+      food: field('food'), workers: field('workers'), city: field('city'), cityStats: field('cityStats'),
+      status: field('status'), upgradeCost: field('upgradeCost'), farmRate: field('farmRate'), rankings: field('rankings'),
+      cityInterior: field('cityInterior'), interiorName: field('interiorName'), interiorStats: field('interiorStats'),
+      interiorGold: field('interiorGold'), interiorWood: field('interiorWood'), interiorFood: field('interiorFood'),
+      interiorStatus: field('interiorStatus'), guardStatus: field('guardStatus'), plotBarracks: field('plotBarracks'), plotFarm: field('plotFarm'), plotPasture: field('plotPasture'),
+      barracksLevel: field('barracksLevel'), barracksEffect: field('barracksEffect'), farmLevel: field('farmLevel'), farmEffect: field('farmEffect'),
+      pastureLevel: field('pastureLevel'), pastureEffect: field('pastureEffect'),
+      deployTitle: field('deployTitle'), deployMeta: field('deployMeta'), deployCount: field('deployCount'),
+      deployMax: field('deployMax'), deployStrength: field('deployStrength'), deployStrengthPanel: hud.querySelector('.vc-deploy-strength'), deployAdvice: field('deployAdvice')
+    },
+    buttons: {
+      home: hud.querySelector('[data-action="home"]'),
+      selectSource: hud.querySelector('[data-action="select-source"]'),
+      enterCity: hud.querySelector('[data-action="enter-city"]'),
+      cityBack: hud.querySelector('[data-action="city-back"]'),
+      guardOut: hud.querySelector('[data-action="guard-out"]'),
+      guardIn: hud.querySelector('[data-action="guard-in"]'),
+      buildingUpgrade: Object.fromEntries(['barracks', 'farm', 'pasture'].map((type) => [type, hud.querySelector(`[data-building="${type}"]`)])), 
+      upgrade: hud.querySelector('[data-action="upgrade"]'),
+      wood: hud.querySelector('[data-action="wood"]'),
+      food: hud.querySelector('[data-action="food"]'),
+      farm: hud.querySelector('[data-action="farm"]'),
+      scoreboard: hud.querySelector('[data-action="scoreboard"]'),
+      closeScoreboard: hud.querySelector('[data-action="close-scoreboard"]'),
+      troopSlider: hud.querySelector('[data-action="troop-slider"]'),
+      troopMinus: hud.querySelector('[data-action="troop-minus"]'),
+      troopPlus: hud.querySelector('[data-action="troop-plus"]'),
+      troopRecommended: hud.querySelector('[data-action="troop-recommended"]'),
+      deployCancel: hud.querySelector('[data-action="deploy-cancel"]'),
+      deployClose: hud.querySelector('[data-action="deploy-close"]'),
+      deployConfirm: hud.querySelector('[data-action="deploy-confirm"]'),
+      abandonCapital: hud.querySelector('[data-action="abandon-capital"]'),
+      capitalCancel: hud.querySelector('[data-action="capital-cancel"]'),
+      capitalConfirm: hud.querySelector('[data-action="capital-confirm"]')
+    },
+    victory: hud.querySelector('.vc-victory'),
+    scoreboard: hud.querySelector('.vc-scoreboard'),
+    deployment: hud.querySelector('.vc-deployment'),
+    capitalConfirm: hud.querySelector('.vc-capital-confirm')
+  };
+}
+
+export function createMapRenderer(root, state, config, mode) {
+  const THREE = window.THREE;
+  if (!THREE) throw new Error('Three.js is unavailable; cannot create the 3D campaign map.');
+
+  const style = addStyle(root);
+  const canvasRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  canvasRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  canvasRenderer.setSize(root.clientWidth || GAME_WIDTH, root.clientHeight || GAME_HEIGHT, false);
+  canvasRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  canvasRenderer.shadowMap.enabled = false;
+  canvasRenderer.domElement.setAttribute('aria-label', 'Bản đồ chiến trường 3D');
+  canvasRenderer.domElement.tabIndex = 0;
+  canvasRenderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;';
+  root.appendChild(canvasRenderer.domElement);
+  const canvas = canvasRenderer.domElement;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#326a89');
+  scene.fog = new THREE.Fog('#326a89', 60, 120);
+  const camera = new THREE.OrthographicCamera(-8.58, 8.58, 15.25, -15.25, 0.1, 120);
+  camera.position.set(0, 25, 11);
+  const cameraTarget = new THREE.Vector3(0, 0, 0);
+  camera.lookAt(cameraTarget);
+
+  scene.add(new THREE.HemisphereLight('#eaf5ef', '#354b3d', 2.0));
+  const sun = new THREE.DirectionalLight('#fff1d5', 2.2);
+  sun.position.set(-8, 18, 10);
+  sun.castShadow = false;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -18;
+  sun.shadow.camera.right = 18;
+  sun.shadow.camera.top = 18;
+  sun.shadow.camera.bottom = -18;
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight('#b5d9db', 0.65);
+  fill.position.set(9, 8, -9);
+  scene.add(fill);
+
+  let oceanShader = null;
+  const oceanMaterial = new THREE.MeshStandardMaterial({ color: '#2b5f80', roughness: 0.32, metalness: 0.08 });
+  oceanMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.uRippleTime = { value: 0 };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRippleTime;');
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(position.x * 0.62 + uRippleTime * 0.7) * 0.034 + cos(position.y * 0.48 - uRippleTime * 0.55) * 0.028;');
+    oceanShader = shader;
+  };
+  oceanMaterial.customProgramCacheKey = () => 'vanchien-ocean-ripples-v1';
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180, 56, 56), oceanMaterial);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.32;
+  scene.add(ground);
+
+  const beachMaterial = new THREE.MeshStandardMaterial({ color: '#e8d59c', roughness: 0.97 });
+  const grassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+  const terrainAsset = window.lib?.getAsset?.('island_terrain');
+  if (terrainAsset?.url) {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    const terrainTexture = loader.load(terrainAsset.url, undefined, undefined, (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`));
+    terrainTexture.colorSpace = THREE.SRGBColorSpace;
+    terrainTexture.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+    grassMaterial.map = terrainTexture;
+    grassMaterial.needsUpdate = true;
+  }
+  createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.19, phase: 0.3, material: beachMaterial });
+  createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.13, phase: 0.3, material: grassMaterial });
+  const lakeSand = new THREE.MeshBasicMaterial({ color: '#d6c487', side: THREE.DoubleSide });
+  const lakeWater = new THREE.MeshStandardMaterial({ color: '#3988a8', roughness: 0.3, metalness: 0.08 });
+  createLake(THREE, scene, 0.8, -24.2, 2.2, 0.82, lakeSand, lakeWater);
+  createLake(THREE, scene, -24.0, -0.1, 0.78, 1.9, lakeSand, lakeWater);
+  createLake(THREE, scene, 24.0, 1.1, 0.78, 1.85, lakeSand, lakeWater);
+  createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
+  createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
+  const waveRingGeometry = new THREE.TorusGeometry(0.42, 0.018, 4, 32);
+  const waveRings = [];
+  for (const [index, point] of [[0, [0.8, -24.0]], [1, [-23.8, -0.2]], [2, [23.8, 1.0]], [3, [-0.7, 24.0]], [4, [-21.5, 16.0]], [5, [21.5, -16.0]]]) {
+    const material = new THREE.MeshBasicMaterial({ color: '#c3efff', transparent: true, opacity: 0.28, depthWrite: false });
+    const ring = new THREE.Mesh(waveRingGeometry, material);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(point[0], -0.012, point[1]);
+    ring.userData.phase = index / 6;
+    scene.add(ring);
+    waveRings.push(ring);
+  }
+
+  const materials = {
+    trunk: new THREE.MeshStandardMaterial({ color: '#795238', roughness: 1 }),
+    leaves: new THREE.MeshStandardMaterial({ color: '#2f6b47', roughness: 1 }),
+    leavesLight: new THREE.MeshStandardMaterial({ color: '#538651', roughness: 1 }),
+    animal: new THREE.MeshStandardMaterial({ color: '#a87545', roughness: 1 }),
+    animalLight: new THREE.MeshStandardMaterial({ color: '#d6bd8a', roughness: 1 }),
+    animalDark: new THREE.MeshStandardMaterial({ color: '#51402f', roughness: 1 }),
+    soldierBody: new THREE.MeshStandardMaterial({ color: '#4c796d', roughness: 0.82 }),
+    skin: new THREE.MeshStandardMaterial({ color: '#e1bb8e', roughness: 0.9 }),
+    helmet: new THREE.MeshStandardMaterial({ color: '#c2a76f', metalness: 0.25, roughness: 0.62 }),
+    boots: new THREE.MeshStandardMaterial({ color: '#3c3d35', roughness: 1 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#765137', roughness: 1 }),
+    metal: new THREE.MeshStandardMaterial({ color: '#c5d1c9', metalness: 0.55, roughness: 0.4 }),
+    horse: new THREE.MeshStandardMaterial({ color: '#805637', roughness: 0.8 }),
+    horseDark: new THREE.MeshStandardMaterial({ color: '#4c382b', roughness: 0.85 }),
+    horseArmor: new THREE.MeshStandardMaterial({ color: '#d0d1c4', metalness: 0.2, roughness: 0.62 })
+  };
+
+  function cityPositionMap() {
+    return new Map(state.territories.map((city) => [city.id, worldPosition(city)]));
+  }
+  let territoryRegions = createTerritoryRegions(THREE, scene, state.territories, cityPositionMap(), config);
+  let routeVisual = createRouteDots(THREE, scene, state.territories, cityPositionMap());
+  let layoutSignature = state.territories.map((city) => `${city.id}:${city.x},${city.y}`).join('|');
+  let lastRegionRefresh = 0;
+  function refreshMapOverlaysForEdit() {
+    if (mode !== 'edit') return;
+    const signature = state.territories.map((city) => `${city.id}:${city.x},${city.y}`).join('|');
+    if (signature === layoutSignature || performance.now() - lastRegionRefresh < 180) return;
+    layoutSignature = signature;
+    lastRegionRefresh = performance.now();
+    disposeTerritoryRegions(scene, territoryRegions);
+    scene.remove(routeVisual);
+    routeVisual.geometry.dispose();
+    routeVisual.material.dispose();
+    const positions = cityPositionMap();
+    territoryRegions = createTerritoryRegions(THREE, scene, state.territories, positions, config);
+    routeVisual = createRouteDots(THREE, scene, state.territories, positions);
+  }
+
+  const contactShadow = createContactShadow(THREE);
+  const tileMeshes = [];
+  const cityVisuals = new Map();
+  for (const city of state.territories) {
+    const position = worldPosition(city);
+    const group = new THREE.Group();
+    group.position.set(position.x, 0, position.z);
+    scene.add(group);
+
+    const cityShadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
+    cityShadow.rotation.x = -Math.PI / 2;
+    cityShadow.position.y = -0.105;
+    cityShadow.scale.set(1.75, 1.48, 1);
+    group.add(cityShadow);
+
+    const tileTint = ownerColor(city.owner, config);
+    const tile = new THREE.Mesh(
+      new THREE.CircleGeometry(0.78, 28),
+      new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.23, side: THREE.DoubleSide, depthWrite: false })
+    );
+    tile.rotation.x = -Math.PI / 2;
+    tile.position.y = -0.055;
+    tile.userData.territoryId = city.id;
+    group.add(tile);
+    tileMeshes.push(tile);
+
+    const pickZone = new THREE.Mesh(
+      new THREE.CircleGeometry(0.94, 20),
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
+    );
+    pickZone.rotation.x = -Math.PI / 2;
+    pickZone.position.y = 0.005;
+    pickZone.userData.territoryId = city.id;
+    group.add(pickZone);
+    tileMeshes.push(pickZone);
+
+    const edgeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.72, 0.78, 28),
+      new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false })
+    );
+    edgeRing.rotation.x = -Math.PI / 2;
+    edgeRing.position.y = -0.048;
+    group.add(edgeRing);
+
+    const fortress = createFortress(THREE, city.owner, config, city.level);
+    fortress.position.y = -0.105;
+    group.add(fortress);
+
+    const squadMaterials = { ...materials, soldierBody: materials.soldierBody.clone(), helmet: materials.helmet.clone() };
+    squadMaterials.soldierBody.color.set(ownerColor(city.owner, config));
+    squadMaterials.helmet.color.set(ownerColor(city.owner, config));
+    const garrison = new THREE.Group();
+    for (const [x, z] of [[-0.34, 0.48], [0.34, 0.48]]) {
+      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal);
+      soldier.scale.setScalar(0.76);
+      soldier.position.set(x, -0.225, z);
+      garrison.add(soldier);
+    }
+    group.add(garrison);
+    const guardGroup = new THREE.Group();
+    for (const [x, z] of [[-0.62, -0.46], [0.62, 0.46]]) {
+      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal);
+      guard.scale.setScalar(0.62);
+      guard.position.set(x, -0.21, z);
+      guard.rotation.y = x < 0 ? -Math.PI / 4 : Math.PI * 3 / 4;
+      guardGroup.add(guard);
+    }
+    guardGroup.visible = false;
+    group.add(guardGroup);
+    const guardRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.0, 36),
+      new THREE.MeshBasicMaterial({ color: '#b7e586', transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })
+    );
+    guardRing.rotation.x = -Math.PI / 2;
+    guardRing.position.y = -0.035;
+    guardRing.visible = false;
+    group.add(guardRing);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.98, 0.045, 8, 40),
+      new THREE.MeshBasicMaterial({ color: '#f3d27d', transparent: true, opacity: 0.9 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.005;
+    ring.visible = false;
+    group.add(ring);
+
+    const label = makeRoundedLabel(THREE);
+    label.sprite.scale.set(1.68, 0.58, 1);
+    label.sprite.position.set(0, 1.92, 0);
+    label.sprite.userData.territoryId = city.id;
+    tileMeshes.push(label.sprite);
+    group.add(label.sprite);
+    cityVisuals.set(city.id, { group, tile, edgeRing, fortress, fortressLevel: city.level, garrison, guardGroup, guardRing, squadMaterials, ring, label, cacheKey: '', owner: city.owner });
+  }
+
+  const siteMaterials = {
+    trunk: materials.trunk,
+    leaves: materials.leaves,
+    leavesLight: materials.leavesLight,
+    animal: materials.animal,
+    animalLight: materials.animalLight,
+    animalDark: materials.animalDark
+  };
+  const siteVisuals = new Map();
+  for (const site of state.resourceSites) {
+    const position = worldPosition(site);
+    const group = new THREE.Group();
+    group.position.set(position.x, -0.12, position.z);
+    group.userData.siteId = site.id;
+    group.userData.trees = [];
+    group.userData.animals = [];
+    const siteShadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
+    siteShadow.rotation.x = -Math.PI / 2;
+    siteShadow.position.y = 0.015;
+    siteShadow.scale.set(site.type === 'wood' ? 1.15 : 0.85, site.type === 'wood' ? 0.95 : 0.7, 1);
+    group.add(siteShadow);
+    if (site.type === 'wood') {
+      const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.18, 7), materials.trunk);
+      stump.position.set(0, 0.09, 0);
+      stump.visible = false;
+      group.add(stump);
+      group.userData.stump = stump;
+      for (const [x, z, scale] of [[-0.28, 0.04, 0.78], [0.19, -0.08, 0.94], [0.04, 0.33, 0.64]]) {
+        const tree = createTree(THREE, siteMaterials);
+        tree.position.set(x, 0, z);
+        tree.scale.setScalar(scale);
+        tree.userData.swayPhase = x * 2 + z * 3;
+        group.add(tree);
+        group.userData.trees.push(tree);
+      }
+    } else if (site.type === 'food') {
+      const animal = createDeer(THREE, siteMaterials);
+      animal.userData.phase = 0;
+      group.add(animal);
+      group.userData.animals.push(animal);
+      const secondAnimal = createDeer(THREE, siteMaterials);
+      secondAnimal.scale.setScalar(0.75);
+      secondAnimal.position.set(-0.48, 0, 0.38);
+      secondAnimal.rotation.y = Math.PI;
+      secondAnimal.userData.phase = 1.8;
+      group.add(secondAnimal);
+      group.userData.animals.push(secondAnimal);
+    } else {
+      const field = createFarmField(THREE, materials);
+      field.userData.phase = (site.x + site.y) * 0.01;
+      group.add(field);
+      group.userData.farmCropGroup = field;
+    }
+    scene.add(group);
+    siteVisuals.set(site.id, group);
+  }
+
+  const workerVisuals = new Map();
+  const marchVisuals = new Map();
+  const effectVisuals = new Map();
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hud = createHud(root, mode);
+  const buttons = hud.buttons;
+  buttons.scoreboard.addEventListener('click', () => hud.scoreboard.classList.add('show'));
+  buttons.closeScoreboard.addEventListener('click', () => hud.scoreboard.classList.remove('show'));
+  let elapsed = 0;
+  let panVelocityX = 0;
+  let panVelocityZ = 0;
+  let disposed = false;
+  let lastHudKey = '';
+  let interiorCityId = null;
+  let lastInteriorKey = '';
+  let activeDeployment = null;
+
+  function setDeploymentCount(value) {
+    if (!activeDeployment) return;
+    const amount = Math.max(1, Math.min(activeDeployment.maxTroops, Math.floor(Number(value) || 1)));
+    buttons.troopSlider.value = String(amount);
+    hud.fields.deployCount.textContent = String(amount);
+    const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
+    const strength = source ? Math.floor(amount * getAttackMultiplier(source.level)) : amount;
+    hud.fields.deployStrength.textContent = `LỰC ĐÁNH ${strength} · PHÒNG THỦ ${activeDeployment.targetDefense}`;
+    const canCapture = strength >= activeDeployment.targetDefense;
+    hud.fields.deployStrengthPanel.classList.toggle('can-capture', canCapture);
+    hud.fields.deployStrengthPanel.classList.toggle('cannot-capture', !canCapture);
+  }
+
+  function openDeployment(order) {
+    activeDeployment = order;
+    hud.fields.deployTitle.textContent = order.targetName;
+    const source = state.territories.find((city) => city.id === order.sourceId);
+    hud.fields.deployMeta.textContent = `${order.sourceName} · ${Math.floor(source?.units || 0)} quân sẵn sàng  →  thành địch phòng thủ ${order.targetDefense}`;
+    hud.fields.deployAdvice.textContent = order.canCaptureWithMax
+      ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
+      : `Chưa đủ quân để chiếm ngay · tối đa có thể điều ${order.maxTroops} quân.`;
+    buttons.troopSlider.min = '1';
+    buttons.troopSlider.max = String(order.maxTroops);
+    buttons.troopRecommended.textContent = order.canCaptureWithMax ? 'ĐỦ ĐỂ CHIẾM' : 'GỬI TỐI ĐA';
+    hud.fields.deployMax.textContent = `${order.maxTroops} tối đa`;
+    hud.deployment.classList.add('show');
+    setDeploymentCount(order.recommendedTroops);
+  }
+
+  function closeDeployment() {
+    activeDeployment = null;
+    hud.deployment.classList.remove('show');
+  }
+
+  function openCapitalConfirm() {
+    hud.capitalConfirm.classList.add('show');
+  }
+
+  function closeCapitalConfirm() {
+    hud.capitalConfirm.classList.remove('show');
+  }
+
+  function cityWorldPosition(city) {
+    return worldPosition(city);
+  }
+
+  function focusHomeCity() {
+    const home = state.territories.find((city) => city.id === STARTING_CITY_IDS.player);
+    if (!home) return;
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    const target = cityWorldPosition(home);
+    const shiftX = target.x - cameraTarget.x;
+    const shiftZ = target.z - cameraTarget.z;
+    camera.position.x += shiftX;
+    camera.position.z += shiftZ;
+    cameraTarget.x = target.x;
+    cameraTarget.z = target.z;
+    camera.lookAt(cameraTarget);
+  }
+  buttons.home.addEventListener('click', focusHomeCity);
+
+  function syncCityVisuals() {
+    for (const city of state.territories) {
+      const visual = cityVisuals.get(city.id);
+      if (!visual) continue;
+      const position = cityWorldPosition(city);
+      visual.group.position.set(position.x, 0, position.z);
+      const cityTint = ownerColor(city.owner, config);
+      visual.tile.material.color.set(cityTint);
+      visual.edgeRing.material.color.set(cityTint);
+      const region = territoryRegions.get(city.id);
+      if (region && (region.owner !== city.owner || region.tint !== cityTint)) {
+        region.owner = city.owner;
+        region.tint = cityTint;
+        region.fill.material.color.set(cityTint);
+        region.fill.material.opacity = city.owner === 'neutral' ? 0.025 : city.owner === PLAYER_FACTION ? 0.1 : 0.07;
+        region.line.material.color.set(cityTint);
+      }
+      if (region) {
+        region.line.material.opacity = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId
+          ? 0.95 : city.owner === 'neutral' ? 0.22 : 0.68;
+      }
+      visual.ring.visible = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId;
+      visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === state.pendingSourceId ? '#f2cf72' : '#7ce7c1');
+      visual.guardGroup.visible = (city.guardUnits || 0) > 0;
+      visual.guardRing.visible = (city.guardUnits || 0) > 0;
+      if (visual.fortressLevel !== city.level) {
+        visual.group.remove(visual.fortress);
+        disposeObjectTree(visual.fortress);
+        visual.fortress = createFortress(THREE, city.owner, config, city.level);
+        visual.fortress.position.y = -0.105;
+        visual.group.add(visual.fortress);
+        visual.fortressLevel = city.level;
+      }
+      const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
+      visual.fortress.scale.setScalar(Math.min(1.22, 0.92 + Math.max(0, city.level - 1) * 0.018));
+      visual.fortress.userData.body.scale.set(1, bodyScale, 1);
+      const tallestDetail = city.level >= 5 ? 2.15 : city.level >= 4 ? 1.95 : city.level >= 3 ? 1.4 : city.level >= 2 ? 1.4 : 0.9;
+      const labelClearance = tallestDetail * bodyScale * visual.fortress.scale.y + 0.45;
+      visual.label.sprite.position.y = Math.max(1.92 + Math.max(0, bodyScale - 0.76) * 1.75, labelClearance);
+      const torchFlicker = 1.15 + Math.sin(elapsed * 8 + city.x * 0.1) * 0.32;
+      visual.fortress.userData.torchMaterial.emissiveIntensity = torchFlicker;
+      for (const torch of visual.fortress.userData.torches) {
+        const glowScale = 0.9 + Math.sin(elapsed * 7 + city.y * 0.1) * 0.1;
+        torch.scale.setScalar(glowScale);
+      }
+      for (const flag of visual.fortress.userData.flagCloths) {
+        flag.rotation.y = Math.sin(elapsed * 3.2 + flag.userData.wavePhase) * 0.2;
+        flag.rotation.z = Math.sin(elapsed * 2.4 + flag.userData.wavePhase) * 0.06;
+      }
+      const selectedPulse = 1 + Math.sin(elapsed * 3.5 + 0.2) * 0.045;
+      visual.ring.scale.setScalar(selectedPulse);
+      visual.ring.material.opacity = 0.72 + Math.sin(elapsed * 3.5) * 0.18;
+      const factionTint = ownerColor(city.owner, config);
+      if (visual.owner !== city.owner || visual.factionTint !== factionTint) {
+        visual.owner = city.owner;
+        visual.factionTint = factionTint;
+        visual.fortress.userData.flagMaterial.color.set(factionTint);
+        visual.squadMaterials.soldierBody.color.set(factionTint);
+        visual.squadMaterials.helmet.color.set(factionTint);
+      }
+      const actionMarker = mode !== 'play' ? null
+        : isProtectedCapital(state, city) ? 'capital'
+          : city.owner !== PLAYER_FACTION ? (getAttackAvailability(state, city).canAttack ? 'attackable' : 'blocked')
+            : null;
+      const cacheKey = `${city.name}|${Math.floor(city.units)}|${Math.floor(city.guardUnits || 0)}|${city.level}|${city.owner}|${factionTint}|${actionMarker || ''}`;
+      if (cacheKey !== visual.cacheKey) {
+        const guardLabel = city.guardUnits ? ` · ${Math.floor(city.guardUnits)} gác` : '';
+        paintLabel(visual.label, city.name, `${Math.floor(city.units)} quân${guardLabel} · C${city.level}`, ownerColor(city.owner, config), actionMarker);
+        visual.cacheKey = cacheKey;
+      }
+    }
+  }
+
+  function createWorkerVisual(team) {
+    const group = new THREE.Group();
+    const shadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    shadow.scale.set(0.65, 0.55, 1);
+    group.add(shadow);
+    const toolType = team.type === 'wood' ? 'axe' : team.type === 'farm' ? 'hoe' : 'spear';
+    const factionId = team.factionId || PLAYER_FACTION;
+    const workerMaterials = { ...materials, soldierBody: materials.soldierBody.clone(), helmet: materials.helmet.clone() };
+    workerMaterials.soldierBody.color.set(ownerColor(factionId, config));
+    workerMaterials.helmet.color.set(ownerColor(factionId, config));
+    const model = createSoldier(THREE, workerMaterials, toolType);
+    model.scale.setScalar(0.78);
+    group.add(model);
+    group.userData.tools = [model.userData.tool];
+    group.userData.type = team.type;
+    group.userData.workerMaterials = workerMaterials;
+    group.userData.factionId = factionId;
+    group.userData.labelCache = '';
+    group.userData.label = makeRoundedLabel(THREE, 180, 64);
+    group.userData.label.sprite.scale.set(1.1, 0.4, 1);
+    group.userData.label.sprite.position.set(0, 1.25, 0);
+    const workerTitle = team.type === 'wood' ? 'TIỀU PHU' : team.type === 'farm' ? 'NÔNG DÂN' : 'THỢ SĂN';
+    const workerTint = ownerColor(factionId, config);
+    paintLabel(group.userData.label, workerTitle, `${team.workers} lính`, workerTint);
+    group.add(group.userData.label.sprite);
+    scene.add(group);
+    return group;
+  }
+
+  function syncWorkerVisuals() {
+    const currentIds = new Set(state.workerTeams.map((team) => team.id));
+    for (const [id, visual] of workerVisuals) {
+      if (!currentIds.has(id)) {
+        scene.remove(visual);
+        visual.userData.workerMaterials?.soldierBody?.dispose();
+        visual.userData.workerMaterials?.helmet?.dispose();
+        workerVisuals.delete(id);
+      }
+    }
+    for (const team of state.workerTeams) {
+      let visual = workerVisuals.get(team.id);
+      if (!visual) {
+        visual = createWorkerVisual(team);
+        workerVisuals.set(team.id, visual);
+      }
+      const site = state.resourceSites.find((entry) => entry.id === team.siteId);
+      const source = state.territories.find((entry) => entry.id === team.sourceId);
+      const sitePosition = site ? worldPosition(site) : { x: 0, z: 0 };
+      let x = sitePosition.x;
+      let z = sitePosition.z;
+      if ((team.status === 'travelling' || team.status === 'returning') && source) {
+        const homePosition = worldPosition(source);
+        const returnStart = team.returnFrom ? worldPosition(team.returnFrom) : sitePosition;
+        const travelStart = team.travelFrom ? worldPosition(team.travelFrom) : homePosition;
+        const progress = Math.max(0, Math.min(1, team.elapsed / team.travelDuration));
+        const from = team.status === 'returning' ? returnStart : travelStart;
+        const to = team.status === 'returning' ? homePosition : sitePosition;
+        x = from.x + (to.x - from.x) * progress;
+        z = from.z + (to.z - from.z) * progress;
+      }
+      visual.position.set(x, -0.12 + Math.abs(Math.sin(elapsed * 4 + team.id)) * 0.025, z);
+      visual.rotation.y = team.type === 'wood' ? Math.sin(elapsed * 2 + team.id) * 0.12 : Math.PI / 2;
+      const chop = Math.sin(elapsed * 9 + team.id) * 0.46;
+      for (const tool of visual.userData.tools) tool.rotation.z = team.status === 'working' ? chop : 0;
+      const label = visual.userData.label;
+      const status = team.status === 'returning' ? `ĐANG VỀ ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
+        : team.status === 'travelling' ? (team.travelFrom ? `TÌM BÃI · ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}` : 'ĐANG ĐI')
+          : team.status === 'waiting' ? `CHỜ · ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
+            : `THU ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`;
+      const labelKey = `${team.type}|${team.factionId || PLAYER_FACTION}|${status}`;
+      if (labelKey !== visual.userData.labelCache) {
+        const workerTitle = team.type === 'wood' ? 'TIỀU PHU' : team.type === 'farm' ? 'NÔNG DÂN' : 'THỢ SĂN';
+        const workerTint = ownerColor(team.factionId || PLAYER_FACTION, config);
+        paintLabel(label, workerTitle, status, workerTint);
+        visual.userData.labelCache = labelKey;
+      }
+    }
+  }
+
+  function createMarchVisual(march) {
+    const group = new THREE.Group();
+    const shadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    shadow.scale.set(0.8, 0.62, 1);
+    group.add(shadow);
+    let model;
+    if (march.unitClass === 'cavalry' || march.unitClass === 'knights') {
+      model = createHorse(THREE, materials, march.unitClass === 'knights');
+    } else {
+      model = new THREE.Group();
+      for (let i = 0; i < 3; i += 1) {
+        const soldier = createSoldier(THREE, materials, 'spear');
+        soldier.scale.setScalar(0.66);
+        soldier.position.set((i - 1) * 0.2, 0, i === 1 ? 0.04 : -0.07);
+        model.add(soldier);
+      }
+    }
+    group.add(model);
+    group.userData.label = makeRoundedLabel(THREE, 180, 64);
+    group.userData.label.sprite.scale.set(1.05, 0.38, 1);
+    group.userData.label.sprite.position.set(0, 1.05, 0);
+    paintLabel(group.userData.label, `${march.troops}`, march.unitClass === 'knights' ? 'HIỆP SĨ' : march.unitClass === 'cavalry' ? 'KỴ BINH' : 'BỘ BINH', ownerColor(march.factionId, config));
+    group.add(group.userData.label.sprite);
+    scene.add(group);
+    return group;
+  }
+
+  function syncMarchVisuals() {
+    const currentIds = new Set(state.marches.map((march) => march.id));
+    for (const [id, visual] of marchVisuals) {
+      if (!currentIds.has(id)) {
+        scene.remove(visual);
+        marchVisuals.delete(id);
+      }
+    }
+    for (const march of state.marches) {
+      let visual = marchVisuals.get(march.id);
+      if (!visual) {
+        visual = createMarchVisual(march);
+        marchVisuals.set(march.id, visual);
+      }
+      const source = state.territories.find((entry) => entry.id === march.sourceId);
+      const target = state.territories.find((entry) => entry.id === march.targetId);
+      if (!source || !target) continue;
+      const from = worldPosition(source);
+      const to = worldPosition(target);
+      const progress = Math.max(0, Math.min(1, march.elapsed / march.duration));
+      const wobble = Math.sin(elapsed * 10 + march.id) * 0.04;
+      visual.position.set(from.x + (to.x - from.x) * progress, -0.1 + wobble, from.z + (to.z - from.z) * progress);
+      visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      if (visual.userData.cacheKey !== `${march.troops}|${march.unitClass}|${march.factionId}`) {
+        paintLabel(visual.userData.label, `${march.troops}`, march.unitClass === 'knights' ? 'HIỆP SĨ' : march.unitClass === 'cavalry' ? 'KỴ BINH' : 'BỘ BINH', ownerColor(march.factionId, config));
+        visual.userData.cacheKey = `${march.troops}|${march.unitClass}|${march.factionId}`;
+      }
+    }
+  }
+
+  function syncNatureAnimations() {
+    for (const group of siteVisuals.values()) {
+      const site = state.resourceSites.find((entry) => entry.id === group.userData.siteId);
+      const hasStock = Boolean(site && site.stock > 0);
+      if (site?.type === 'food') {
+        if (group.userData.animals[0]) group.userData.animals[0].visible = hasStock;
+        if (group.userData.animals[1]) group.userData.animals[1].visible = hasStock && site.stock >= 24;
+      }
+      if (group.userData.farmCropGroup) {
+        const field = group.userData.farmCropGroup;
+        field.rotation.z = Math.sin(elapsed * 1.2 + field.userData.phase) * 0.018;
+        for (const crop of field.userData.crops || []) crop.visible = hasStock;
+      }
+      for (const tree of group.userData.trees || []) {
+        tree.visible = hasStock;
+        const sway = Math.sin(elapsed * 1.35 + tree.userData.swayPhase) * 0.055;
+        tree.rotation.z = sway;
+        tree.userData.lowerCanopy.rotation.x = Math.sin(elapsed * 1.1 + tree.userData.swayPhase) * 0.025;
+        tree.userData.upperCanopy.rotation.z = -sway * 0.55;
+      }
+      if (group.userData.stump) group.userData.stump.visible = !hasStock;
+      for (const animal of group.userData.animals || []) {
+        animal.position.y = Math.abs(Math.sin(elapsed * 2.2 + animal.userData.phase)) * 0.025;
+        animal.rotation.z = Math.sin(elapsed * 1.4 + animal.userData.phase) * 0.025;
+      }
+    }
+  }
+
+  function createImpactVisual(effect) {
+    const group = new THREE.Group();
+    const ringMaterial = new THREE.MeshBasicMaterial({ color: effect.kind === 'capture' ? '#ffe58b' : ownerColor(effect.factionId, config), transparent: true, opacity: 1, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 5, 36), ringMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    group.add(ring);
+    const sparks = [];
+    const sparkMaterial = new THREE.MeshBasicMaterial({ color: effect.kind === 'capture' ? '#fff0b0' : ownerColor(effect.factionId, config), transparent: true, opacity: 1, depthWrite: false });
+    const sparkGeometry = new THREE.SphereGeometry(0.07, 6, 5);
+    for (let i = 0; i < 8; i += 1) {
+      const spark = new THREE.Mesh(sparkGeometry, sparkMaterial.clone());
+      group.add(spark);
+      sparks.push(spark);
+    }
+    scene.add(group);
+    return { group, ring, sparks };
+  }
+
+  function syncImpactEffects() {
+    const active = new Set(state.effects);
+    for (const [effect, visual] of effectVisuals) {
+      if (!active.has(effect)) {
+        scene.remove(visual.group);
+        effectVisuals.delete(effect);
+      }
+    }
+    for (const effect of state.effects) {
+      let visual = effectVisuals.get(effect);
+      if (!visual) {
+        visual = createImpactVisual(effect);
+        effectVisuals.set(effect, visual);
+      }
+      const target = state.territories.find((entry) => entry.id === effect.toId);
+      if (!target) continue;
+      const position = worldPosition(target);
+      const progress = Math.max(0, Math.min(1, effect.age / effect.duration));
+      visual.group.position.set(position.x, -0.035, position.z);
+      const ringScale = 0.55 + progress * 1.65;
+      visual.ring.scale.set(ringScale, ringScale, ringScale);
+      visual.ring.material.opacity = 1 - progress;
+      for (let i = 0; i < visual.sparks.length; i += 1) {
+        const angle = (i / visual.sparks.length) * Math.PI * 2 + progress * 1.8;
+        const radius = 0.22 + progress * 1.1;
+        const spark = visual.sparks[i];
+        spark.position.set(Math.cos(angle) * radius, Math.sin(progress * Math.PI) * 0.55 + 0.12, Math.sin(angle) * radius);
+        spark.material.opacity = 1 - progress;
+        spark.scale.setScalar(1 - progress * 0.55);
+      }
+    }
+  }
+
+  function setText(element, text) {
+    if (element && element.textContent !== String(text)) element.textContent = String(text);
+  }
+
+  function syncHud() {
+    const ownedCities = getFactionCount(state, PLAYER_FACTION);
+    const army = getPlayerTroopCount(state);
+    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    const workers = state.workerTeams.filter((team) => (team.factionId || PLAYER_FACTION) === PLAYER_FACTION).length;
+    const playerVP = getFactionVP(state, PLAYER_FACTION);
+    const allFactionVP = [PLAYER_FACTION, ...BOT_FACTIONS].map((factionId) => getFactionVP(state, factionId));
+    const key = [ownedCities, army, playerVP, ...allFactionVP, state.gold, state.wood, state.food, workers, source?.id, source?.units, source?.level, source?.barracksLevel, source?.farmLevel, source?.pastureLevel, state.pendingSourceId, state.lastAction?.message, state.capitalProtected, state.winner].join('|');
+    if (key === lastHudKey) return;
+    lastHudKey = key;
+    setText(hud.fields.cities, `${ownedCities} / ${state.territories.length}`);
+    setText(hud.fields.army, Math.floor(army));
+    setText(hud.fields.vp, playerVP);
+    setText(hud.fields.gold, Math.floor(state.gold));
+    setText(hud.fields.wood, Math.floor(state.wood));
+    setText(hud.fields.food, Math.floor(state.food));
+    setText(hud.fields.workers, workers);
+    const ranking = [PLAYER_FACTION, ...BOT_FACTIONS]
+      .map((factionId) => ({ factionId, vp: getFactionVP(state, factionId), cities: getFactionCount(state, factionId) }))
+      .sort((a, b) => b.vp - a.vp);
+    hud.fields.rankings.innerHTML = ranking.map((entry, index) => {
+      const name = entry.factionId === PLAYER_FACTION ? 'Bạn · Thành Xanh' : `Lãnh chúa ${BOT_LABELS[entry.factionId]}`;
+      return `<div class="vc-score-row"><span class="vc-score-dot" style="background:${ownerColor(entry.factionId, config)}"></span><span class="vc-score-name">${index + 1}. ${name}</span><span class="vc-score-cities">${entry.cities} thành</span><span class="vc-score-vp">${entry.vp} VP</span></div>`;
+    }).join('');
+    buttons.enterCity.disabled = mode !== 'play' || source?.owner !== PLAYER_FACTION || Boolean(state.winner);
+    if (mode === 'edit') {
+      setText(hud.fields.city, 'CHỈNH SỬA BẢN ĐỒ 3D');
+      setText(hud.fields.cityStats, 'Kéo thành hoặc nền');
+      setText(hud.fields.status, 'Kéo thành để sắp xếp · kéo nền để di chuyển · cuộn để thu phóng.');
+      return;
+    }
+    const capitalSelected = mode === 'play' && state.capitalProtected && source?.id === STARTING_CITY_IDS.player;
+    buttons.abandonCapital.classList.toggle('visible', capitalSelected);
+    if (source) {
+      setText(hud.fields.city, `${source.name} · Cấp ${source.level}`);
+      setText(hud.fields.cityStats, capitalSelected
+        ? `${Math.floor(source.units)} lính · THỦ ĐÔ 🛡`
+        : `${Math.floor(source.units)} lính · +${Math.round(getDefenseBonus(source.level) * 100)}% phòng thủ`);
+    } else {
+      setText(hud.fields.city, 'CHỌN THÀNH CỦA BẠN');
+      setText(hud.fields.cityStats, 'Chạm thành để xuất quân');
+    }
+    const defaultStatus = capitalSelected
+      ? 'Thủ đô đang được bảo vệ · chọn “Bỏ bảo hộ” nếu muốn cho phép địch chiếm.'
+      : 'Chạm thành ta để vào trong · chạm đúp để chọn nguồn.';
+    setText(hud.fields.status, state.lastAction?.message || defaultStatus);
+    const canUpgrade = source?.owner === PLAYER_FACTION && source.level < MAX_CITY_LEVEL;
+    const goldCost = source ? getUpgradeCost(source.level) : 0;
+    const woodCost = source ? getUpgradeWoodCost(source.level) : 0;
+    setText(hud.fields.upgradeCost, source?.level >= MAX_CITY_LEVEL ? 'Đã đạt cấp tối đa' : `${goldCost} vàng + ${woodCost} gỗ`);
+    buttons.upgrade.disabled = !canUpgrade || state.gold < goldCost || state.wood < woodCost;
+    setText(hud.fields.farmRate, `${WORKER_CREW_SIZE} lính · +${getFarmWorkerOutput(source?.level || 1, source?.farmLevel || 0)} thức ăn/giây`);
+    const canWork = source?.owner === PLAYER_FACTION && source.units >= WORKER_CREW_SIZE;
+    buttons.wood.disabled = !canWork;
+    buttons.food.disabled = !canWork;
+    buttons.farm.disabled = !canWork;
+  }
+
+  function syncCityInterior() {
+    if (!interiorCityId) return;
+    const city = state.territories.find((entry) => entry.id === interiorCityId);
+    if (!city) return;
+    const buildings = ['barracks', 'farm', 'pasture'].map((type) => getCityBuildingInfo(city, type));
+    const key = [city.id, city.owner, city.level, city.units, city.guardUnits, city.barracksLevel, city.farmLevel, city.pastureLevel, state.gold, state.wood, state.food, state.lastAction?.message].join('|');
+    if (key === lastInteriorKey) return;
+    lastInteriorKey = key;
+    const owned = city.owner === PLAYER_FACTION;
+    setText(hud.fields.interiorName, city.name.toUpperCase());
+    setText(hud.fields.interiorStats, `Cấp ${city.level} · ${Math.floor(city.units)} lính`);
+    setText(hud.fields.interiorGold, Math.floor(state.gold));
+    setText(hud.fields.interiorWood, Math.floor(state.wood));
+    setText(hud.fields.interiorFood, Math.floor(state.food));
+    setText(hud.fields.guardStatus, `${city.guardUnits || 0} lính ngoài thành · ${city.units} lính trong trại`);
+    buttons.guardOut.disabled = !owned || city.units <= 0 || Boolean(state.winner);
+    buttons.guardIn.disabled = !owned || (city.guardUnits || 0) <= 0 || Boolean(state.winner);
+    setText(hud.fields.plotBarracks, `Trại lính · cấp ${buildings[0].level}`);
+    setText(hud.fields.plotFarm, buildings[1].level > 0 ? `Ruộng · cấp ${buildings[1].level}` : 'Mảnh đất sẵn sàng');
+    setText(hud.fields.plotPasture, buildings[2].level > 0 ? `Đồng cỏ · cấp ${buildings[2].level}` : 'Đất chăn thả sẵn sàng');
+    const levelFields = [hud.fields.barracksLevel, hud.fields.farmLevel, hud.fields.pastureLevel];
+    const effectFields = [hud.fields.barracksEffect, hud.fields.farmEffect, hud.fields.pastureEffect];
+    const upgradeLabels = ['NÂNG TRẠI', 'KHAI KHẨN RUỘNG', 'MỞ ĐỒNG CỎ'];
+    for (let index = 0; index < buildings.length; index += 1) {
+      const info = buildings[index];
+      const button = buttons.buildingUpgrade[info.type];
+      setText(levelFields[index], `Cấp ${info.level}`);
+      setText(effectFields[index], info.effect);
+      if (info.goldCost === null) setText(button, 'ĐÃ TỐI ĐA');
+      else setText(button, `${upgradeLabels[index]} · ${info.goldCost}V / ${info.woodCost}G`);
+      button.disabled = !owned || state.winner || info.goldCost === null || state.gold < info.goldCost || state.wood < info.woodCost;
+    }
+    const actionMessage = state.lastAction?.territoryId === city.id ? state.lastAction.message : '';
+    setText(hud.fields.interiorStatus, !owned ? 'Thành này đã đổi chủ.' : actionMessage || 'Đất, trại lính, ruộng và đồng cỏ phát triển theo quyết định của bạn.');
+  }
+
+  function openCityInterior(cityId) {
+    const city = state.territories.find((entry) => entry.id === cityId);
+    if (!city || city.owner !== PLAYER_FACTION || mode !== 'play') return false;
+    interiorCityId = cityId;
+    lastInteriorKey = '';
+    hud.fields.cityInterior.classList.add('show');
+    syncCityInterior();
+    return true;
+  }
+
+  function closeCityInterior() {
+    interiorCityId = null;
+    lastInteriorKey = '';
+    hud.fields.cityInterior.classList.remove('show');
+  }
+
+  function updateFrustum() {
+    const width = Math.max(1, root.clientWidth || GAME_WIDTH);
+    const height = Math.max(1, root.clientHeight || GAME_HEIGHT);
+    const viewHeight = 22;
+    const aspect = width / height;
+    camera.left = -viewHeight * aspect / 2;
+    camera.right = viewHeight * aspect / 2;
+    camera.top = viewHeight / 2;
+    camera.bottom = -viewHeight / 2;
+    camera.updateProjectionMatrix();
+    canvasRenderer.setSize(width, height, false);
+  }
+
+  function resize() {
+    if (disposed) return;
+    updateFrustum();
+  }
+
+  function pickCity(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(tileMeshes, false).find((entry) => entry.object.userData.territoryId);
+    return hit ? hit.object.userData.territoryId : null;
+  }
+
+  function screenToMap(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const point = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(groundPlane, point)) return null;
+    return mapPosition({ x: point.x, z: point.z });
+  }
+
+  function panBy(deltaX, deltaY) {
+    const rect = canvas.getBoundingClientRect();
+    const unitsPerPixel = camera.top * 2 / Math.max(1, rect.height);
+    const sensitivity = 1.12;
+    const nextX = -deltaX * unitsPerPixel * sensitivity;
+    const nextZ = deltaY * unitsPerPixel * sensitivity;
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    camera.position.x += nextX;
+    camera.position.z += nextZ;
+    cameraTarget.x += nextX;
+    cameraTarget.z += nextZ;
+    camera.lookAt(cameraTarget);
+  }
+
+  function flingPan(velocityX, velocityY) {
+    const rect = canvas.getBoundingClientRect();
+    const unitsPerPixel = camera.top * 2 / Math.max(1, rect.height) * 1.12;
+    panVelocityX = Math.max(-24, Math.min(24, -velocityX * unitsPerPixel));
+    panVelocityZ = Math.max(-24, Math.min(24, velocityY * unitsPerPixel));
+  }
+
+  function advancePanMomentum(deltaSeconds) {
+    const speed = Math.hypot(panVelocityX, panVelocityZ);
+    if (speed < 0.035) {
+      panVelocityX = 0;
+      panVelocityZ = 0;
+      return;
+    }
+    const nextX = panVelocityX * deltaSeconds;
+    const nextZ = panVelocityZ * deltaSeconds;
+    camera.position.x += nextX;
+    camera.position.z += nextZ;
+    cameraTarget.x += nextX;
+    cameraTarget.z += nextZ;
+    const damping = Math.exp(-4.2 * deltaSeconds);
+    panVelocityX *= damping;
+    panVelocityZ *= damping;
+    camera.lookAt(cameraTarget);
+  }
+
+  function handleWheel(event) {
+    event.preventDefault();
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    const factor = event.deltaY > 0 ? 1.07 : 0.935;
+    const currentHeight = camera.top - camera.bottom;
+    const nextHeight = Math.max(14, Math.min(34, currentHeight * factor));
+    const scale = nextHeight / currentHeight;
+    camera.top *= scale;
+    camera.bottom *= scale;
+    camera.left *= scale;
+    camera.right *= scale;
+    camera.updateProjectionMatrix();
+  }
+  canvas.addEventListener('wheel', handleWheel, { passive: false });
+
+  function render(deltaSeconds = 1 / 60) {
+    if (disposed) return;
+    const frameDelta = Math.max(0, Math.min(0.11, Number(deltaSeconds) || 0));
+    elapsed += frameDelta;
+    advancePanMomentum(frameDelta);
+    refreshMapOverlaysForEdit();
+    syncCityVisuals();
+    syncNatureAnimations();
+    syncWorkerVisuals();
+    syncMarchVisuals();
+    syncImpactEffects();
+    if (oceanShader?.uniforms?.uRippleTime) oceanShader.uniforms.uRippleTime.value = elapsed;
+    for (const ring of waveRings) {
+      const phase = (elapsed * 0.22 + ring.userData.phase) % 1;
+      const pulse = 0.58 + phase * 1.5;
+      ring.scale.setScalar(pulse);
+      ring.material.opacity = (1 - phase) * 0.3;
+    }
+    syncHud();
+    syncCityInterior();
+    hud.victory.classList.toggle('show', Boolean(state.winner));
+    canvasRenderer.render(scene, camera);
+  }
+
+  function destroy() {
+    disposed = true;
+    canvas.removeEventListener('wheel', handleWheel);
+    scene.traverse((object) => {
+      object.geometry?.dispose?.();
+      const materialsToDispose = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+      for (const material of materialsToDispose) {
+        material.map?.dispose?.();
+        material.dispose?.();
+      }
+    });
+    root.removeChild(hud.root);
+    root.removeChild(canvas);
+    root.removeChild(style);
+    canvasRenderer.dispose();
+  }
+
+  updateFrustum();
+  return { canvas, buttons, render, resize, pickCity, screenToMap, panBy, flingPan, openDeployment, setDeploymentCount, closeDeployment, openCapitalConfirm, closeCapitalConfirm, openCityInterior, closeCityInterior, focusHome: focusHomeCity, destroy };
+}

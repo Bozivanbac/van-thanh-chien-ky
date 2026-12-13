@@ -1,0 +1,18 @@
+{
+  "backgroundColor": "#101a26",
+  "panelColor": "#1a2736",
+  "playerColor": "#489cff",
+  "neutralColor": "#c9ad72",
+  "botEmberColor": "#e56852",
+  "botIrisColor": "#ae7bea",
+  "botAzureColor": "#49c1cc",
+  "botJadeColor": "#6ec46f",
+  "botAshColor": "#d48b3f",
+  "botSandColor": "#e2cf69",
+  "startingTroops": 250,
+  "botStartingTroops": 250,
+  "startingGold": 100,
+  "startingWood": 100,
+  "startingFood": 500,
+  "layout": {}
+}

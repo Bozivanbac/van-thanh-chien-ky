@@ -203,21 +203,36 @@ function run(mode) {
   let pendingDeployment = null;
   let interiorCityId = null;
   let capitalConfirmOpen = false;
+  let inspectedCityId = null;
 
   const DRAG_THRESHOLD_PX = isTouchDevice() ? 14 : 7;
 
   function updateAttackModeUI() {
+    if (!buttons.attackMode) return;
     buttons.attackMode.classList.toggle('active', attackModeActive);
     buttons.attackMode.setAttribute('aria-pressed', String(attackModeActive));
-    const hint = buttons.attackMode.querySelector('span');
-    if (hint) {
-      hint.textContent = attackModeActive ? 'Chạm thành địch!' : 'Chọn mục tiêu';
-    }
   }
 
-  /* Nút Tab TẤN CÔNG: Bật/tắt chế độ chọn mục tiêu xuất quân */
+  /* Nút Tấn công bên trong Popup Thành:
+     - Nếu đang mở Popup của thành địch/trung lập -> Mở ngay bảng điều quân đánh thành đó.
+     - Nếu đang mở Popup của thành ta -> Bật/tắt chế độ chọn mục tiêu trên bản đồ. */
   function handleAttackModeToggle() {
     if (currentMode !== 'play') return;
+    const inspected = inspectedCityId ? state.territories.find((entry) => entry.id === inspectedCityId) : null;
+    if (inspected && inspected.owner !== PLAYER_FACTION) {
+      const result = interactTerritory(state, inspected.id);
+      if (result.action === 'confirm-attack') {
+        pendingDeployment = result;
+        renderer.openDeployment(result);
+        window.lib?.haptics?.play('tick');
+      } else {
+        state.lastAction = { type: result.action, message: result.message };
+        window.lib?.haptics?.play('error');
+      }
+      renderer.render();
+      return;
+    }
+
     const source = state.territories.find((entry) => entry.id === state.selectedSource);
     if (!source || source.owner !== PLAYER_FACTION) return;
     attackModeActive = !attackModeActive;
@@ -232,33 +247,8 @@ function run(mode) {
     updateAttackModeUI();
     renderer.render();
   }
-  buttons.attackMode.addEventListener('click', handleAttackModeToggle);
+  buttons.attackMode?.addEventListener('click', handleAttackModeToggle);
   updateAttackModeUI();
-
-  /* Nút Tab ĐỒN CANH & Điều lính đồn canh nhanh ngoài bản đồ */
-  function handleToggleGuardBar() {
-    const bar = root.querySelector('[data-field="quickGuardBar"]');
-    if (!bar) return;
-    const isHidden = bar.style.display === 'none';
-    bar.style.display = isHidden ? 'flex' : 'none';
-    window.lib?.haptics?.play('tick');
-  }
-  buttons.toggleGuardBar.addEventListener('click', handleToggleGuardBar);
-
-  function handleMapGuardAdjust(delta) {
-    if (currentMode !== 'play' || !state.selectedSource) return;
-    const result = assignCityGuard(state, state.selectedSource, delta);
-    if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
-      window.lib?.haptics?.play('success');
-      saveGameProgress(state, true);
-    } else {
-      state.lastAction = { type: result.action, message: result.message };
-      window.lib?.haptics?.play('error');
-    }
-    renderer.render();
-  }
-  buttons.mapGuardOut.addEventListener('click', () => handleMapGuardAdjust(1));
-  buttons.mapGuardIn.addEventListener('click', () => handleMapGuardAdjust(-1));
 
   function handleTroopSliderInput() {
     renderer.setDeploymentCount(Number(buttons.troopSlider.value));
@@ -320,13 +310,13 @@ function run(mode) {
     renderer.render();
   }
 
-  buttons.troopSlider.addEventListener('input', handleTroopSliderInput);
-  buttons.troopMinus.addEventListener('click', handleTroopMinus);
-  buttons.troopPlus.addEventListener('click', handleTroopPlus);
-  buttons.troopRecommended.addEventListener('click', setRecommendedDeployment);
-  buttons.deployCancel.addEventListener('click', handleCancelDeployment);
-  buttons.deployClose.addEventListener('click', handleCancelDeployment);
-  buttons.deployConfirm.addEventListener('click', handleConfirmDeployment);
+  buttons.troopSlider?.addEventListener('input', handleTroopSliderInput);
+  buttons.troopMinus?.addEventListener('click', handleTroopMinus);
+  buttons.troopPlus?.addEventListener('click', handleTroopPlus);
+  buttons.troopRecommended?.addEventListener('click', setRecommendedDeployment);
+  buttons.deployCancel?.addEventListener('click', handleCancelDeployment);
+  buttons.deployClose?.addEventListener('click', handleCancelDeployment);
+  buttons.deployConfirm?.addEventListener('click', handleConfirmDeployment);
 
   function handleAbandonCapitalRequest() {
     const capital = state.territories.find((city) => city.id === STARTING_CITY_IDS.player);
@@ -349,17 +339,19 @@ function run(mode) {
     renderer.render();
   }
 
-  buttons.abandonCapital.addEventListener('click', handleAbandonCapitalRequest);
-  buttons.capitalCancel.addEventListener('click', handleCapitalConfirmCancel);
-  buttons.capitalConfirm.addEventListener('click', handleCapitalConfirmAbandon);
+  buttons.abandonCapital?.addEventListener('click', handleAbandonCapitalRequest);
+  buttons.capitalCancel?.addEventListener('click', handleCapitalConfirmCancel);
+  buttons.capitalConfirm?.addEventListener('click', handleCapitalConfirmAbandon);
 
   /* Chạm vào thành trên bản đồ:
-     - Chạm thành ta: Chọn thành đó và mở ngay Tab hành động (Nâng cấp, Tấn công, Đồn canh, Vào thành).
-       (Nếu đang bật chế độ Tấn công và chạm sang thành ta khác -> Gửi viện binh).
-     - Chạm thành địch: Mở bảng điều quân tấn công ngay lập tức. */
+     - Chạm thành ta: Chọn thành đó làm nguồn & mở Popup chi tiết thành.
+     - Chạm thành địch/trung lập: Mở Popup xem chỉ số DEF/VP + nút Tấn công (hoặc mở thẳng bảng điều quân nếu đang bật chế độ Tấn công). */
   function runTerritoryAction(id) {
     const tappedCity = state.territories.find((territory) => territory.id === id);
     if (!tappedCity) return;
+
+    inspectedCityId = id;
+    renderer.openCityPopup?.(id);
 
     if (tappedCity.owner === PLAYER_FACTION) {
       if (attackModeActive && state.selectedSource && state.selectedSource !== id) {
@@ -381,10 +373,6 @@ function run(mode) {
       state.sourceSelectionExplicit = false;
       updateAttackModeUI();
       if (selection.action === 'selected') {
-        state.lastAction = {
-          type: 'selected',
-          message: `Đã chọn ${tappedCity.name} · Bấm Nâng cấp, Tấn công, Đồn canh hoặc Vào thành.`
-        };
         window.lib?.haptics?.play('tick');
       } else {
         window.lib?.haptics?.play('error');
@@ -393,24 +381,25 @@ function run(mode) {
       return;
     }
 
-    const result = interactTerritory(state, id);
-    if (result.action === 'confirm-attack') {
-      pendingDeployment = result;
-      renderer.openDeployment(result);
-      window.lib?.haptics?.play('tick');
-    } else if (result.action === 'marching') {
-      window.warAudio?.play('march');
-    } else if (result.action === 'selected' || result.action === 'deselected') {
-      window.lib?.haptics?.play('tick');
+    if (attackModeActive) {
+      const result = interactTerritory(state, id);
+      if (result.action === 'confirm-attack') {
+        pendingDeployment = result;
+        renderer.openDeployment(result);
+        window.lib?.haptics?.play('tick');
+      } else {
+        window.lib?.haptics?.play('error');
+      }
     } else {
-      window.lib?.haptics?.play('error');
+      window.lib?.haptics?.play('tick');
     }
     renderer.render();
   }
 
   function runUpgradeAction() {
     if (currentMode !== 'play') return;
-    const result = upgradeCity(state, state.selectedSource);
+    const targetId = inspectedCityId || state.selectedSource;
+    const result = upgradeCity(state, targetId);
     if (result.action === 'upgraded') {
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
@@ -438,7 +427,8 @@ function run(mode) {
 
   function handleEnterCity() {
     if (currentMode !== 'play') return;
-    const city = state.territories.find((entry) => entry.id === state.selectedSource);
+    const targetId = inspectedCityId || state.selectedSource;
+    const city = state.territories.find((entry) => entry.id === targetId);
     if (!city || city.owner !== PLAYER_FACTION) return;
     interiorCityId = city.id;
     renderer.openCityInterior(city.id);
@@ -478,17 +468,19 @@ function run(mode) {
     renderer.render();
   }
 
-  buttons.enterCity.addEventListener('click', handleEnterCity);
-  buttons.cityBack.addEventListener('click', handleCityBack);
-  buttons.guardOut.addEventListener('click', () => handleCityGuard(1));
-  buttons.guardIn.addEventListener('click', () => handleCityGuard(-1));
-  for (const [type, button] of Object.entries(buttons.buildingUpgrade)) {
-    button.addEventListener('click', () => handleBuildingUpgrade(type));
+  buttons.enterCity?.addEventListener('click', handleEnterCity);
+  buttons.cityBack?.addEventListener('click', handleCityBack);
+  buttons.guardOut?.addEventListener('click', () => handleCityGuard(1));
+  buttons.guardIn?.addEventListener('click', () => handleCityGuard(-1));
+  if (buttons.buildingUpgrade) {
+    for (const [type, button] of Object.entries(buttons.buildingUpgrade)) {
+      button?.addEventListener('click', () => handleBuildingUpgrade(type));
+    }
   }
-  buttons.upgrade.addEventListener('click', runUpgradeAction);
-  buttons.wood.addEventListener('click', handleWoodClick);
-  buttons.food.addEventListener('click', handleHuntClick);
-  buttons.farm.addEventListener('click', handleFarmClick);
+  buttons.upgrade?.addEventListener('click', runUpgradeAction);
+  buttons.wood?.addEventListener('click', handleWoodClick);
+  buttons.food?.addEventListener('click', handleHuntClick);
+  buttons.farm?.addEventListener('click', handleFarmClick);
 
   function pickCityWithTouchAssist(clientX, clientY) {
     const directHit = renderer.pickCity(clientX, clientY);
@@ -566,8 +558,13 @@ function run(mode) {
 
   function handlePointerUp(event) {
     if (event.pointerId !== activePointerId) return;
-    if (currentMode === 'play' && pendingCityId && !isPanning && !pointerMoved) {
-      runTerritoryAction(pendingCityId);
+    if (currentMode === 'play' && !isPanning && !pointerMoved) {
+      if (pendingCityId) {
+        runTerritoryAction(pendingCityId);
+      } else {
+        inspectedCityId = null;
+        renderer.closeCityPopup?.();
+      }
     }
     if (currentMode === 'edit' && draggingId) {
       const territory = state.territories.find((entry) => entry.id === draggingId);
@@ -645,6 +642,8 @@ function run(mode) {
         handleCapitalConfirmCancel();
         return;
       }
+      inspectedCityId = null;
+      renderer.closeCityPopup?.();
       attackModeActive = false;
       updateAttackModeUI();
       state.selectedSource = STARTING_CITY_IDS.player;
@@ -699,22 +698,21 @@ function run(mode) {
     window.removeEventListener('resize', handleViewportChange);
     window.removeEventListener('orientationchange', handleViewportChange);
     window.removeEventListener('keydown', handleKeyDown);
-    buttons.attackMode.removeEventListener('click', handleAttackModeToggle);
-    buttons.toggleGuardBar.removeEventListener('click', handleToggleGuardBar);
-    buttons.troopSlider.removeEventListener('input', handleTroopSliderInput);
-    buttons.troopMinus.removeEventListener('click', handleTroopMinus);
-    buttons.troopPlus.removeEventListener('click', handleTroopPlus);
-    buttons.troopRecommended.removeEventListener('click', setRecommendedDeployment);
-    buttons.deployCancel.removeEventListener('click', handleCancelDeployment);
-    buttons.deployClose.removeEventListener('click', handleCancelDeployment);
-    buttons.deployConfirm.removeEventListener('click', handleConfirmDeployment);
-    buttons.abandonCapital.removeEventListener('click', handleAbandonCapitalRequest);
-    buttons.capitalCancel.removeEventListener('click', handleCapitalConfirmCancel);
-    buttons.capitalConfirm.removeEventListener('click', handleCapitalConfirmAbandon);
-    buttons.upgrade.removeEventListener('click', runUpgradeAction);
-    buttons.wood.removeEventListener('click', handleWoodClick);
-    buttons.food.removeEventListener('click', handleHuntClick);
-    buttons.farm.removeEventListener('click', handleFarmClick);
+    buttons.attackMode?.removeEventListener('click', handleAttackModeToggle);
+    buttons.troopSlider?.removeEventListener('input', handleTroopSliderInput);
+    buttons.troopMinus?.removeEventListener('click', handleTroopMinus);
+    buttons.troopPlus?.removeEventListener('click', handleTroopPlus);
+    buttons.troopRecommended?.removeEventListener('click', setRecommendedDeployment);
+    buttons.deployCancel?.removeEventListener('click', handleCancelDeployment);
+    buttons.deployClose?.removeEventListener('click', handleCancelDeployment);
+    buttons.deployConfirm?.removeEventListener('click', handleConfirmDeployment);
+    buttons.abandonCapital?.removeEventListener('click', handleAbandonCapitalRequest);
+    buttons.capitalCancel?.removeEventListener('click', handleCapitalConfirmCancel);
+    buttons.capitalConfirm?.removeEventListener('click', handleCapitalConfirmAbandon);
+    buttons.upgrade?.removeEventListener('click', runUpgradeAction);
+    buttons.wood?.removeEventListener('click', handleWoodClick);
+    buttons.food?.removeEventListener('click', handleHuntClick);
+    buttons.farm?.removeEventListener('click', handleFarmClick);
     renderer.destroy();
   };
 }

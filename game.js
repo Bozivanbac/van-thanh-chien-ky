@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V3.4 — Compact Mobile HUD, 2-Finger Pinch-to-Zoom & Million Lords Scouting.
+ * Vạn Thành Chiến Kỳ — Bản hoàn chỉnh đã đồng bộ nâng cấp nội thành, modal, do thám và điều khiển PC/Mobile.
  */
 
 import {
@@ -88,7 +88,6 @@ function injectResponsiveStyles() {
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Đưa thông báo toast xuống phía trên thanh đáy để không che bảng chỉ số trên đầu */
     #vtc-toast {
       top: auto !important;
       bottom: 84px !important;
@@ -142,7 +141,6 @@ function injectResponsiveStyles() {
       flex-shrink: 0;
     }
 
-    /* Gom gọn 3 nút Âm thanh / Lưu / Chơi lại khi trên Mobile */
     @media (max-width: 768px), (max-height: 540px) {
       #vtc-top-controls, .vtc-controls {
         top: 6px !important;
@@ -348,7 +346,6 @@ async function run(mode) {
   saveBtn?.addEventListener('click', handleManualSave);
   resetBtn?.addEventListener('click', handleResetGame);
 
-  /* Trạng thái đa chạm (Pinch-to-Zoom 2 ngón tay trên Mobile) + Kéo map */
   const activePointers = new Map();
   let lastPinchDist = null;
   let draggingId = null;
@@ -495,8 +492,10 @@ async function run(mode) {
   setAttackMode(false);
 
   function handleMapGuard(amount) {
-    if (currentMode !== 'play' || !inspectedCityId) return;
-    const result = assignCityGuard(state, inspectedCityId, amount);
+    if (currentMode !== 'play') return;
+    const targetId = inspectedCityId || state.selectedSource;
+    if (!targetId) return;
+    const result = assignCityGuard(state, targetId, amount);
     if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
@@ -677,11 +676,15 @@ async function run(mode) {
 
   function runWorkerAction(type) {
     if (currentMode !== 'play') return;
+    if (interiorCityId) {
+      state.selectedSource = interiorCityId;
+    }
     const result = assignWorker(state, type);
     if (result.action === 'assigned') {
+      state.lastAction = { type: 'assigned', territoryId: interiorCityId || state.selectedSource, message: result.message };
       window.lib?.haptics?.play('tap');
     } else {
-      state.lastAction = { type: result.action, message: result.message };
+      state.lastAction = { type: result.action, territoryId: interiorCityId || state.selectedSource, message: result.message };
       showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
@@ -692,12 +695,15 @@ async function run(mode) {
   const handleHuntClick = () => runWorkerAction('food');
   const handleFarmClick = () => runWorkerAction('farm');
 
-  function handleEnterCity() {
+  function handleEnterCity(e) {
+    e?.stopPropagation?.();
     if (currentMode !== 'play') return;
     const targetId = inspectedCityId || state.selectedSource;
     const city = state.territories.find((entry) => entry.id === targetId);
     if (!city || city.owner !== PLAYER_FACTION) return;
+    inspectedCityId = null;
     interiorCityId = city.id;
+    state.selectedSource = city.id;
     renderer.openCityInterior(city.id);
     window.lib?.haptics?.play('tick');
     renderer.render();
@@ -711,9 +717,12 @@ async function run(mode) {
   }
 
   function handleCityGuard(amount) {
-    if (currentMode !== 'play' || !interiorCityId) return;
-    const result = assignCityGuard(state, interiorCityId, amount);
+    if (currentMode !== 'play') return;
+    const targetId = interiorCityId || state.selectedSource;
+    if (!targetId) return;
+    const result = assignCityGuard(state, targetId, amount);
     if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
+      state.lastAction = { type: result.action, territoryId: targetId, message: result.message };
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
     } else {
@@ -724,13 +733,16 @@ async function run(mode) {
   }
 
   function handleBuildingUpgrade(type) {
-    if (currentMode !== 'play' || !interiorCityId) return;
-    const result = upgradeCityBuilding(state, interiorCityId, type);
+    if (currentMode !== 'play') return;
+    const targetId = interiorCityId || state.selectedSource;
+    if (!targetId) return;
+    const result = upgradeCityBuilding(state, targetId, type);
     if (result.action === 'building-upgraded') {
+      state.lastAction = { type: 'building-upgraded', territoryId: targetId, message: result.message };
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
     } else {
-      state.lastAction = { type: result.action, territoryId: interiorCityId, message: result.message };
+      state.lastAction = { type: result.action, territoryId: targetId, message: result.message };
       showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
@@ -738,6 +750,7 @@ async function run(mode) {
   }
 
   buttons.enterCity?.addEventListener('click', handleEnterCity);
+  buttons.modalEnterCity?.addEventListener('click', handleEnterCity);
   buttons.cityBack?.addEventListener('click', handleCityBack);
   buttons.guardOut?.addEventListener('click', () => handleCityGuard(1));
   buttons.guardIn?.addEventListener('click', () => handleCityGuard(-1));
@@ -778,7 +791,6 @@ async function run(mode) {
     activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     canvas.setPointerCapture?.(event.pointerId);
 
-    /* Khi chạm ngón thứ 2 -> chuyển sang chế độ Pinch-to-Zoom 2 ngón tay */
     if (activePointers.size === 2) {
       lastPinchDist = getPinchDistance();
       isPanning = true;
@@ -807,7 +819,6 @@ async function run(mode) {
       activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     }
 
-    /* Xử lý chụm/mở 2 ngón tay để Zoom bản đồ mượt mà */
     if (activePointers.size === 2) {
       const currentDist = getPinchDistance();
       if (currentDist && lastPinchDist && lastPinchDist > 10) {
@@ -1040,6 +1051,9 @@ async function run(mode) {
     buttons.abandonCapital?.removeEventListener('click', handleAbandonCapitalRequest);
     buttons.capitalCancel?.removeEventListener('click', handleCapitalConfirmCancel);
     buttons.capitalConfirm?.removeEventListener('click', handleCapitalConfirmAbandon);
+    buttons.enterCity?.removeEventListener('click', handleEnterCity);
+    buttons.modalEnterCity?.removeEventListener('click', handleEnterCity);
+    buttons.cityBack?.removeEventListener('click', handleCityBack);
     buttons.upgrade?.removeEventListener('click', runUpgradeAction);
     buttons.wood?.removeEventListener('click', handleWoodClick);
     buttons.food?.removeEventListener('click', handleHuntClick);

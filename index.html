@@ -3,200 +3,264 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Vạn Thành Chiến Kỳ — 3D Strategy</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#101a26" />
+  <title>Vạn Thành Chiến Kỳ</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #101a26;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      user-select: none;
-      -webkit-user-select: none;
+      overscroll-behavior: none;
       touch-action: none;
+      background-color: #101a26;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     #game-root {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #game-root canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
     }
 
-    /* Cụm nút icon hệ thống gọn gàng góc trên phải, đồng bộ nút Về Thành Chính */
-    #vtc-toolbar {
+    /* Thanh công cụ tiện ích thích ứng PC & Điện thoại */
+    #vtc-quick-bar {
       position: fixed;
       top: calc(10px + env(safe-area-inset-top, 0px));
-      right: 56px;
-      z-index: 40;
+      right: calc(10px + env(safe-area-inset-right, 0px));
+      z-index: 9999;
       display: flex;
+      align-items: center;
       gap: 6px;
       pointer-events: auto;
     }
     .vtc-tool-btn {
-      width: 40px;
-      height: 40px;
-      padding: 0;
-      border: 1.5px solid rgba(218, 198, 145, 0.55);
-      border-radius: 12px;
-      background: linear-gradient(150deg, rgba(28, 46, 60, 0.94), rgba(17, 29, 40, 0.92));
-      color: #f3e5c0;
-      font: 700 16px system-ui, sans-serif;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      background: rgba(18, 29, 43, 0.88);
+      color: #e6f0fa;
+      border: 1px solid rgba(110, 168, 254, 0.38);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
       cursor: pointer;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.38);
-      backdrop-filter: blur(4px);
-      transition: transform 0.1s ease, filter 0.15s ease;
-      touch-action: manipulation;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, background 0.15s ease;
     }
-    .vtc-tool-btn:hover { filter: brightness(1.16); }
-    .vtc-tool-btn:active { transform: translateY(2px); }
-    .vtc-btn-label { display: none; }
+    .vtc-tool-btn:hover {
+      background: rgba(34, 54, 78, 0.96);
+    }
+    .vtc-tool-btn:active {
+      transform: scale(0.93);
+    }
 
-    /* Thông báo nổi ngắn khi lưu/tải/khởi tạo lại */
+    /* Tự động thu gọn nút trên màn hình điện thoại để không che giao diện game */
+    @media (max-width: 768px) {
+      #vtc-quick-bar {
+        top: auto;
+        bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+        flex-direction: column;
+        gap: 6px;
+      }
+      .vtc-tool-btn {
+        padding: 7px 9px;
+        font-size: 14px;
+        border-radius: 10px;
+      }
+      .vtc-btn-label {
+        display: none;
+      }
+    }
+
     #vtc-toast {
       position: fixed;
-      top: calc(58px + env(safe-area-inset-top, 0px));
+      top: calc(50px + env(safe-area-inset-top, 0px));
       left: 50%;
-      transform: translateX(-50%) translateY(-8px);
-      z-index: 50;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(15, 25, 36, 0.94);
-      border: 1px solid rgba(140, 233, 154, 0.45);
+      transform: translate(-50%, -8px);
+      z-index: 10000;
+      background: rgba(20, 36, 54, 0.95);
       color: #8ce99a;
-      font: 800 12px system-ui, sans-serif;
-      letter-spacing: 0.2px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.22s ease, transform 0.22s ease;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(140, 233, 154, 0.45);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
       white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      pointer-events: none;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     }
     #vtc-toast.show {
       opacity: 1;
-      transform: translateX(-50%) translateY(0);
+      transform: translate(-50%, 0);
     }
   </style>
 </head>
 <body>
   <div id="game-root"></div>
 
-  <div id="vtc-toolbar">
-    <button id="btn-vtc-sound" class="vtc-tool-btn" type="button" title="Bật / Tắt âm thanh" aria-label="Bật hoặc tắt âm thanh">🔊<span class="vtc-btn-label"> Âm thanh</span></button>
-    <button id="btn-vtc-save" class="vtc-tool-btn" type="button" title="Lưu tiến trình" aria-label="Lưu tiến trình">💾<span class="vtc-btn-label"> Lưu</span></button>
-    <button id="btn-vtc-reset" class="vtc-tool-btn" type="button" title="Chơi lại từ đầu" aria-label="Chơi lại từ đầu">🔄<span class="vtc-btn-label"> Chơi lại</span></button>
+  <div id="vtc-quick-bar">
+    <button id="btn-vtc-sound" class="vtc-tool-btn" title="Bật/Tắt âm thanh">🔊<span class="vtc-btn-label"> Âm thanh</span></button>
+    <button id="btn-vtc-save" class="vtc-tool-btn" title="Lưu tiến trình">💾<span class="vtc-btn-label"> Lưu</span></button>
+    <button id="btn-vtc-reset" class="vtc-tool-btn" title="Chơi ván mới">🔄<span class="vtc-btn-label"> Ván mới</span></button>
   </div>
+  <div id="vtc-toast">Đã lưu tiến trình!</div>
 
-  <div id="vtc-toast" role="status" aria-live="polite"></div>
-
-  <!-- Three.js UMD fallback cho thiết bị cũ -->
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js" crossorigin="anonymous"></script>
-
-  <!-- Hệ thống âm thanh tổng hợp nhẹ (Web Audio API) & Phản hồi xúc giác -->
   <script>
-    (function () {
-      const SOUND_KEY = 'van_thanh_chien_ky_sound';
-      let ctx = null;
-
-      function ensureAudioContext() {
-        if (!ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) ctx = new AudioCtx();
-        }
-        if (ctx && ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        return ctx;
+    const ASSETS_DATA = {
+      "fortress_castle": {
+        "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/d82e337132634f8ea85a21cfdf12688d.webp",
+        "type": "image"
+      },
+      "island_terrain": {
+        "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/5af72c68a1a141db9c93cda39afdf983.webp",
+        "type": "image",
+        "aspect_ratio": [1, 1]
       }
+    };
 
-      const warAudio = {
-        enabled: localStorage.getItem(SOUND_KEY) !== '0',
-        toggle() {
-          this.enabled = !this.enabled;
-          localStorage.setItem(SOUND_KEY, this.enabled ? '1' : '0');
-          if (this.enabled) this.play('tick');
-          return this.enabled;
-        },
+    function getAssetFn(id) {
+      return ASSETS_DATA[id] || null;
+    }
+    Object.assign(getAssetFn, ASSETS_DATA);
+
+    class WarAudioEngine {
+      constructor() {
+        this.enabled = localStorage.getItem('vtc_sound_enabled') !== 'false';
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      toggle() {
+        this.enabled = !this.enabled;
+        localStorage.setItem('vtc_sound_enabled', String(this.enabled));
+        if (this.enabled) {
+          this.init();
+          this.play('tick');
+        }
+        return this.enabled;
+      }
+      play(type) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        if (type === 'march') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(135, now);
+          osc.frequency.exponentialRampToValueAtTime(48, now + 0.28);
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.31);
+        } else if (type === 'capture' || type === 'success') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        } else if (type === 'error' || type === 'warning') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.linearRampToValueAtTime(115, now + 0.18);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(680, now);
+          osc.frequency.exponentialRampToValueAtTime(340, now + 0.05);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+      }
+    }
+
+    window.warAudio = new WarAudioEngine();
+
+    // Tự động kích hoạt âm thanh ngay lần chạm đầu tiên trên điện thoại/PC
+    const unlockAudioOnce = () => {
+      window.warAudio?.init();
+      window.removeEventListener('pointerdown', unlockAudioOnce);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+
+    window.lib = {
+      getAsset: getAssetFn,
+      haptics: {
         play(type) {
-          if (!this.enabled) return;
-          const audio = ensureAudioContext();
-          if (!audio) return;
-          const now = audio.currentTime;
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          osc.connect(gain);
-          gain.connect(audio.destination);
-
-          if (type === 'march') {
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(190, now);
-            osc.frequency.exponentialRampToValueAtTime(320, now + 0.16);
-            gain.gain.setValueAtTime(0.08, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-            osc.start(now);
-            osc.stop(now + 0.23);
-          } else if (type === 'capture' || type === 'success') {
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(392, now);
-            osc.frequency.setValueAtTime(523.25, now + 0.08);
-            osc.frequency.setValueAtTime(659.25, now + 0.16);
-            gain.gain.setValueAtTime(0.11, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-            osc.start(now);
-            osc.stop(now + 0.35);
-          } else if (type === 'error' || type === 'warning') {
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(165, now);
-            osc.frequency.linearRampToValueAtTime(125, now + 0.14);
-            gain.gain.setValueAtTime(0.06, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-            osc.start(now);
-            osc.stop(now + 0.17);
-          } else {
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(540, now);
-            osc.frequency.exponentialRampToValueAtTime(680, now + 0.05);
-            gain.gain.setValueAtTime(0.05, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-            osc.start(now);
-            osc.stop(now + 0.07);
-          }
-        }
-      };
-
-      window.warAudio = warAudio;
-      window.lib = window.lib || {};
-      window.lib.haptics = {
-        play(kind) {
-          warAudio.play(kind);
+          window.warAudio?.play(type);
           if (navigator.vibrate) {
-            if (kind === 'capture' || kind === 'success') navigator.vibrate([18, 30, 24]);
-            else if (kind === 'error' || kind === 'warning') navigator.vibrate(25);
-            else navigator.vibrate(8);
+            if (type === 'success' || type === 'capture') navigator.vibrate([20, 30, 20]);
+            else if (type === 'error' || type === 'warning') navigator.vibrate([40, 20, 40]);
+            else navigator.vibrate(12);
           }
         }
-      };
-    })();
+      },
+      showGameParameters() {},
+      log(msg) { console.log('[Game]', msg); }
+    };
   </script>
 
-  <!-- Khởi chạy game -->
-  <script type="module" src="./game.js"></script>
-  <script>
-    window.addEventListener('DOMContentLoaded', () => {
-      const start = () => {
-        if (typeof window.run === 'function') {
-          const params = new URLSearchParams(window.location.search);
-          window.run(params.get('mode') === 'edit' ? 'edit' : 'play');
-        } else {
-          window.setTimeout(start, 30);
+  <script type="module">
+    import './game.js';
+
+    async function bootstrapGame() {
+      try {
+        const res = await fetch('./game_config.json');
+        if (res.ok) {
+          window.gameConfig = await res.json();
         }
-      };
-      start();
-    });
+      } catch (e) {
+        console.warn('Dùng cấu hình mặc định:', e);
+      }
+      if (typeof window.run === 'function') {
+        window.run('play');
+      }
+    }
+
+    bootstrapGame();
   </script>
 </body>
 </html>

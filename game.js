@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V3.0 — Enhanced Fortress & Estate Management.
+ * Vạn Thành Chiến Kỳ V3.1 — Million Lords Style Targeting & Cross-Device (PC/Mobile) Responsive.
  */
 
 import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -49,6 +49,115 @@ const DEFAULT_CONFIG = {
 
 function isTouchDevice() {
   return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+}
+
+function injectResponsiveStyles() {
+  const styleId = 'vtc-responsive-pc-mobile-css';
+  if (document.getElementById(styleId)) return;
+  const style = document.createElement('style');
+  style.id = styleId;
+  style.textContent = `
+    html, body, #game-root {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Banner chỉ dẫn khi đang chọn mục tiêu tấn công kiểu Million Lords */
+    #vtc-target-banner {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 1200;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(153, 27, 27, 0.94);
+      border: 1.5px solid rgba(254, 202, 202, 0.7);
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: calc(100vw - 24px);
+      white-space: nowrap;
+    }
+    #vtc-target-banner.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    #vtc-target-banner .vtc-banner-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #vtc-target-banner button {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      color: #fff;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #vtc-target-banner button:hover {
+      background: rgba(0, 0, 0, 0.55);
+    }
+
+    /* Tối ưu hiển thị trên Điện thoại (màn hình dọc & ngang nhỏ) */
+    @media (max-width: 768px) {
+      #vtc-target-banner {
+        top: 108px;
+        font-size: 12px;
+        padding: 7px 12px;
+      }
+      /* Thu gọn các nút góc trên để không đè vào bảng tài nguyên */
+      #btn-vtc-sound .vtc-btn-label,
+      #btn-vtc-save .vtc-btn-label,
+      #btn-vtc-reset .vtc-btn-label {
+        display: none !important;
+      }
+      /* Tối ưu Popup Thành & Bảng điều quân trên màn hình điện thoại */
+      [data-field="cityPopup"],
+      [data-field="deployPanel"],
+      [data-field="cityInterior"] {
+        width: calc(100vw - 16px) !important;
+        max-width: none !important;
+        left: 8px !important;
+        right: 8px !important;
+        bottom: max(8px, env(safe-area-inset-bottom)) !important;
+        transform: none !important;
+        border-radius: 16px !important;
+        max-height: 76vh !important;
+        overflow-y: auto !important;
+      }
+    }
+
+    /* Tối ưu hiển thị trên PC màn hình rộng */
+    @media (min-width: 769px) {
+      [data-field="cityPopup"] {
+        max-width: 440px !important;
+      }
+      [data-field="deployPanel"] {
+        max-width: 420px !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
 }
 
 function showToastMessage(text, isWarning = false) {
@@ -141,6 +250,8 @@ function run(mode) {
     activeCleanup = null;
   }
 
+  injectResponsiveStyles();
+
   const currentMode = mode === 'edit' ? 'edit' : 'play';
   const root = document.getElementById('game-root') || document.body;
   const config = getRuntimeConfig(currentMode);
@@ -157,6 +268,20 @@ function run(mode) {
   const renderer = createMapRenderer(root, state, config, currentMode);
   const canvas = renderer.canvas;
   const buttons = renderer.buttons;
+
+  /* Tạo thanh banner chỉ dẫn xuất quân kiểu Million Lords */
+  let targetBanner = document.getElementById('vtc-target-banner');
+  if (!targetBanner) {
+    targetBanner = document.createElement('div');
+    targetBanner.id = 'vtc-target-banner';
+    targetBanner.innerHTML = `
+      <span class="vtc-banner-text">⚔️ Chạm thành địch để đánh hoặc thành ta để chi viện</span>
+      <button type="button" id="vtc-cancel-target-btn">Hủy</button>
+    `;
+    document.body.appendChild(targetBanner);
+  }
+  const bannerTextEl = targetBanner.querySelector('.vtc-banner-text');
+  const cancelTargetBtn = document.getElementById('vtc-cancel-target-btn');
 
   const soundBtn = document.getElementById('btn-vtc-sound');
   const saveBtn = document.getElementById('btn-vtc-save');
@@ -207,48 +332,83 @@ function run(mode) {
 
   const DRAG_THRESHOLD_PX = isTouchDevice() ? 14 : 7;
 
-  function updateAttackModeUI() {
-    if (!buttons.attackMode) return;
-    buttons.attackMode.classList.toggle('active', attackModeActive);
-    buttons.attackMode.setAttribute('aria-pressed', String(attackModeActive));
+  function setAttackMode(active) {
+    attackModeActive = Boolean(active);
+    state.sourceSelectionExplicit = attackModeActive;
+    if (buttons.attackMode) {
+      buttons.attackMode.classList.toggle('active', attackModeActive);
+      buttons.attackMode.setAttribute('aria-pressed', String(attackModeActive));
+    }
+    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    if (attackModeActive && source && source.owner === PLAYER_FACTION) {
+      if (bannerTextEl) {
+        bannerTextEl.textContent = `⚔️ Xuất quân từ ${source.name}: Chạm thành địch để đánh · thành ta để chi viện`;
+      }
+      targetBanner.classList.add('active');
+    } else {
+      targetBanner.classList.remove('active');
+    }
   }
 
+  const handleCancelTargetBanner = () => {
+    setAttackMode(false);
+    state.lastAction = { type: 'attack-cancelled', message: 'Đã hủy lệnh xuất quân.' };
+    window.lib?.haptics?.play('tick');
+    renderer.render();
+  };
+  cancelTargetBtn?.addEventListener('click', handleCancelTargetBanner);
+
   /* Nút Tấn công bên trong Popup Thành:
-     - Nếu đang mở Popup của thành địch/trung lập -> Mở ngay bảng điều quân đánh thành đó.
-     - Nếu đang mở Popup của thành ta -> Bật/tắt chế độ chọn mục tiêu trên bản đồ. */
+     1. Nếu đang xem Popup của thành ĐỊCH / TRUNG LẬP -> Đóng popup thành, mở ngay bảng kéo số quân đánh thành đó.
+     2. Nếu đang xem Popup của thành TA -> Đóng popup thành ngay lập tức để lộ bản đồ cho người chơi chạm chọn thành mục tiêu (kiểu Million Lords)! */
   function handleAttackModeToggle() {
     if (currentMode !== 'play') return;
     const inspected = inspectedCityId ? state.territories.find((entry) => entry.id === inspectedCityId) : null;
+
     if (inspected && inspected.owner !== PLAYER_FACTION) {
       const result = interactTerritory(state, inspected.id);
       if (result.action === 'confirm-attack') {
+        inspectedCityId = null;
+        renderer.closeCityPopup?.();
         pendingDeployment = result;
         renderer.openDeployment(result);
         window.lib?.haptics?.play('tick');
       } else {
         state.lastAction = { type: result.action, message: result.message };
+        showToastMessage(result.message, true);
         window.lib?.haptics?.play('error');
       }
       renderer.render();
       return;
     }
 
-    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    const sourceId = (inspected && inspected.owner === PLAYER_FACTION) ? inspected.id : state.selectedSource;
+    const source = state.territories.find((entry) => entry.id === sourceId);
     if (!source || source.owner !== PLAYER_FACTION) return;
-    attackModeActive = !attackModeActive;
-    state.sourceSelectionExplicit = attackModeActive;
+
+    if (source.units < 2) {
+      const msg = `${source.name} cần tối thiểu 2 quân để xuất chinh!`;
+      state.lastAction = { type: 'insufficient', message: msg };
+      showToastMessage(msg, true);
+      window.lib?.haptics?.play('error');
+      renderer.render();
+      return;
+    }
+
+    state.selectedSource = source.id;
+    inspectedCityId = null;
+    renderer.closeCityPopup?.(); // ĐÓNG POPUP ĐỂ NGƯỜI CHƠI CHỌN THÀNH TRÊN BẢN ĐỒ
+    setAttackMode(true);
+
     state.lastAction = {
-      type: attackModeActive ? 'attack-ready' : 'attack-cancelled',
-      message: attackModeActive
-        ? `Chế độ xuất quân từ ${source.name}: Chạm vào thành địch để tấn công hoặc thành đồng minh để chi viện!`
-        : 'Đã tắt chế độ chọn mục tiêu.'
+      type: 'attack-ready',
+      message: `Xuất quân từ ${source.name}: Chạm vào thành địch để tấn công hoặc thành ta để chi viện!`
     };
     window.lib?.haptics?.play('tick');
-    updateAttackModeUI();
     renderer.render();
   }
   buttons.attackMode?.addEventListener('click', handleAttackModeToggle);
-  updateAttackModeUI();
+  setAttackMode(false);
 
   function handleTroopSliderInput() {
     renderer.setDeploymentCount(Number(buttons.troopSlider.value));
@@ -278,9 +438,7 @@ function run(mode) {
     if (!pendingDeployment) return;
     pendingDeployment = null;
     state.selectedTarget = null;
-    attackModeActive = false;
-    state.sourceSelectionExplicit = false;
-    updateAttackModeUI();
+    setAttackMode(false);
     renderer.closeDeployment();
     if (message) state.lastAction = { type: 'deployment-cancelled', message };
     renderer.render();
@@ -296,14 +454,13 @@ function run(mode) {
     const order = pendingDeployment;
     const result = launchAttack(state, order.targetId, Number(buttons.troopSlider.value), order.sourceId);
     pendingDeployment = null;
-    attackModeActive = false;
-    state.sourceSelectionExplicit = false;
-    updateAttackModeUI();
+    setAttackMode(false);
     renderer.closeDeployment();
     if (result.action === 'marching') {
       window.warAudio?.play('march');
       if (navigator.vibrate) navigator.vibrate(18);
     } else {
+      showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
     if (result.action !== 'marching') state.lastAction = { type: result.action, message: result.message };
@@ -344,48 +501,58 @@ function run(mode) {
   buttons.capitalConfirm?.addEventListener('click', handleCapitalConfirmAbandon);
 
   /* Chạm vào thành trên bản đồ:
-     - Chạm thành ta: Chọn thành đó làm nguồn & mở Popup chi tiết thành.
-     - Chạm thành địch/trung lập: Mở Popup xem chỉ số DEF/VP + nút Tấn công (hoặc mở thẳng bảng điều quân nếu đang bật chế độ Tấn công). */
+     - Nếu đang trong chế độ chọn mục tiêu (attackModeActive = true):
+       + Chạm thành địch kề bên -> Mở ngay bảng kéo quân tấn công!
+       + Chạm thành ta khác -> Gửi viện binh 1 chạm (kiểu Million Lords)!
+     - Nếu bình thường:
+       + Chạm bất kỳ thành nào -> Mở Popup thông tin & nút lệnh của thành đó. */
   function runTerritoryAction(id) {
     const tappedCity = state.territories.find((territory) => territory.id === id);
     if (!tappedCity) return;
 
-    inspectedCityId = id;
-    renderer.openCityPopup?.(id);
-
-    if (tappedCity.owner === PLAYER_FACTION) {
-      if (attackModeActive && state.selectedSource && state.selectedSource !== id) {
+    if (attackModeActive) {
+      if (tappedCity.owner === PLAYER_FACTION) {
+        if (tappedCity.id === state.selectedSource) {
+          setAttackMode(false);
+          inspectedCityId = id;
+          renderer.openCityPopup?.(id);
+          renderer.render();
+          return;
+        }
         const result = interactTerritory(state, id);
         if (result.action === 'marching') {
           window.warAudio?.play('march');
-          attackModeActive = false;
-          state.sourceSelectionExplicit = false;
-          updateAttackModeUI();
+          showToastMessage(result.message);
+          setAttackMode(false);
         } else {
+          showToastMessage(result.message, true);
           window.lib?.haptics?.play('error');
         }
         renderer.render();
         return;
       }
 
-      const selection = selectSourceTerritory(state, id);
-      attackModeActive = false;
-      state.sourceSelectionExplicit = false;
-      updateAttackModeUI();
-      if (selection.action === 'selected') {
+      const result = interactTerritory(state, id);
+      if (result.action === 'confirm-attack') {
+        inspectedCityId = null;
+        renderer.closeCityPopup?.();
+        pendingDeployment = result;
+        renderer.openDeployment(result);
         window.lib?.haptics?.play('tick');
       } else {
+        showToastMessage(result.message, true);
         window.lib?.haptics?.play('error');
       }
       renderer.render();
       return;
     }
 
-    if (attackModeActive) {
-      const result = interactTerritory(state, id);
-      if (result.action === 'confirm-attack') {
-        pendingDeployment = result;
-        renderer.openDeployment(result);
+    inspectedCityId = id;
+    renderer.openCityPopup?.(id);
+
+    if (tappedCity.owner === PLAYER_FACTION) {
+      const selection = selectSourceTerritory(state, id);
+      if (selection.action === 'selected') {
         window.lib?.haptics?.play('tick');
       } else {
         window.lib?.haptics?.play('error');
@@ -405,6 +572,7 @@ function run(mode) {
       saveGameProgress(state, true);
     } else {
       state.lastAction = { type: result.action, message: result.message };
+      showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
     renderer.render();
@@ -413,9 +581,11 @@ function run(mode) {
   function runWorkerAction(type) {
     if (currentMode !== 'play') return;
     const result = assignWorker(state, type);
-    if (result.action === 'assigned') window.lib?.haptics?.play('tap');
-    else {
+    if (result.action === 'assigned') {
+      window.lib?.haptics?.play('tap');
+    } else {
       state.lastAction = { type: result.action, message: result.message };
+      showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
     renderer.render();
@@ -450,6 +620,7 @@ function run(mode) {
       window.lib?.haptics?.play('success');
       saveGameProgress(state, true);
     } else {
+      showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
     renderer.render();
@@ -463,6 +634,7 @@ function run(mode) {
       saveGameProgress(state, true);
     } else {
       state.lastAction = { type: result.action, territoryId: interiorCityId, message: result.message };
+      showToastMessage(result.message, true);
       window.lib?.haptics?.play('error');
     }
     renderer.render();
@@ -486,8 +658,8 @@ function run(mode) {
     const directHit = renderer.pickCity(clientX, clientY);
     if (directHit || !isTouchDevice()) return directHit;
     const offsets = [
-      [0, -14], [0, 14], [-14, 0], [14, 0],
-      [-10, -10], [10, -10], [-10, 10], [10, 10]
+      [0, -16], [0, 16], [-16, 0], [16, 0],
+      [-12, -12], [12, -12], [-12, 12], [12, 12]
     ];
     for (const [dx, dy] of offsets) {
       const hit = renderer.pickCity(clientX + dx, clientY + dy);
@@ -564,6 +736,7 @@ function run(mode) {
       } else {
         inspectedCityId = null;
         renderer.closeCityPopup?.();
+        if (attackModeActive) setAttackMode(false);
       }
     }
     if (currentMode === 'edit' && draggingId) {
@@ -617,6 +790,9 @@ function run(mode) {
         event.preventDefault();
         runTerritoryAction(state.selectedTarget);
       }
+    } else if (event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      handleAttackModeToggle();
     } else if (event.key.toLowerCase() === 'u') {
       event.preventDefault();
       runUpgradeAction();
@@ -644,8 +820,7 @@ function run(mode) {
       }
       inspectedCityId = null;
       renderer.closeCityPopup?.();
-      attackModeActive = false;
-      updateAttackModeUI();
+      setAttackMode(false);
       state.selectedSource = STARTING_CITY_IDS.player;
       state.sourceSelectionExplicit = false;
       state.selectedTarget = null;
@@ -691,6 +866,7 @@ function run(mode) {
     soundBtn?.removeEventListener('click', handleSoundToggle);
     saveBtn?.removeEventListener('click', handleManualSave);
     resetBtn?.removeEventListener('click', handleResetGame);
+    cancelTargetBtn?.removeEventListener('click', handleCancelTargetBanner);
     canvas.removeEventListener('pointerdown', handlePointerDown);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', handlePointerUp);

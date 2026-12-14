@@ -371,6 +371,173 @@ function createFortressGroundBlend(THREE) {
   });
 }
 
+/* Tạo bản đồ địa hình 3D chi tiết (đồng cỏ, rừng rậm, bãi đá, đường mòn) làm nền đảo */
+function createFallbackTerrainTexture(THREE, territories) {
+  const size = 2048;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const hash = (x, y) => {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const noise2D = (x, y) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    return hash(ix, iy) * (1 - ux) * (1 - uy)
+      + hash(ix + 1, iy) * ux * (1 - uy)
+      + hash(ix, iy + 1) * (1 - ux) * uy
+      + hash(ix + 1, iy + 1) * ux * uy;
+  };
+  const fbm = (x, y) => (
+    0.52 * noise2D(x, y)
+    + 0.26 * noise2D(x * 2.1, y * 2.1)
+    + 0.14 * noise2D(x * 4.3, y * 4.3)
+    + 0.08 * noise2D(x * 8.7, y * 8.7)
+  );
+
+  // 1. Nền đồng cỏ xanh nhiều sắc độ tự nhiên
+  const baseSize = 512;
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = baseSize;
+  baseCanvas.height = baseSize;
+  const baseCtx = baseCanvas.getContext('2d');
+  const img = baseCtx.createImageData(baseSize, baseSize);
+
+  for (let y = 0; y < baseSize; y += 1) {
+    for (let x = 0; x < baseSize; x += 1) {
+      const nx = (x / baseSize) * 9.5;
+      const ny = (y / baseSize) * 9.5;
+      const elevation = fbm(nx, ny);
+      const patch = noise2D(nx * 3.4 + 11.2, ny * 3.4 - 4.7);
+      const t = Math.max(0, Math.min(1, elevation * 0.72 + patch * 0.28));
+
+      let r; let g; let b;
+      if (t < 0.36) {
+        const k = t / 0.36;
+        r = 74 + (104 - 74) * k;
+        g = 104 + (134 - 104) * k;
+        b = 46 + (56 - 46) * k;
+      } else if (t < 0.72) {
+        const k = (t - 0.36) / 0.36;
+        r = 104 + (146 - 104) * k;
+        g = 134 + (162 - 134) * k;
+        b = 56 + (74 - 56) * k;
+      } else {
+        const k = (t - 0.72) / 0.28;
+        r = 146 + (168 - 146) * k;
+        g = 162 + (170 - 162) * k;
+        b = 74 + (102 - 74) * k;
+      }
+      const idx = (y * baseSize + x) * 4;
+      img.data[idx] = r;
+      img.data[idx + 1] = g;
+      img.data[idx + 2] = b;
+      img.data[idx + 3] = 255;
+    }
+  }
+  baseCtx.putImageData(img, 0, 0);
+  ctx.drawImage(baseCanvas, 0, 0, size, size);
+
+  const toTex = (world) => ({
+    x: ((world.x / (40.1 * 2)) + 0.5) * size,
+    y: ((world.z / (39.9 * 2)) + 0.5) * size
+  });
+
+  const cityPoints = new Map();
+  for (const city of territories) {
+    cityPoints.set(city.id, toTex(worldPosition(city)));
+  }
+
+  // 2. Bãi đất đá quanh mỗi thành
+  for (const pt of cityPoints.values()) {
+    const rocky = ctx.createRadialGradient(pt.x, pt.y, 4, pt.x, pt.y, 34);
+    rocky.addColorStop(0, 'rgba(136, 134, 114, 0.85)');
+    rocky.addColorStop(0.55, 'rgba(148, 144, 112, 0.55)');
+    rocky.addColorStop(1, 'rgba(148, 144, 112, 0)');
+    ctx.fillStyle = rocky;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. Đường mòn đất vàng uốn lượn nối các thành
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const city of territories) {
+    const from = cityPoints.get(city.id);
+    if (!from) continue;
+    for (const neighborId of city.neighbors) {
+      if (neighborId <= city.id) continue;
+      const to = cityPoints.get(neighborId);
+      if (!to) continue;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const bend = (((city.id * 17 + neighborId * 31) % 2 === 0) ? 1 : -1) * Math.min(26, dist * 0.18);
+      const ctrlX = (from.x + to.x) * 0.5 + (-dy / dist) * bend;
+      const ctrlY = (from.y + to.y) * 0.5 + (dx / dist) * bend;
+
+      ctx.strokeStyle = 'rgba(122, 112, 72, 0.48)';
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(206, 194, 138, 0.78)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
+      ctx.stroke();
+    }
+  }
+
+  // 4. Các cánh rừng rậm xanh đậm đổ bóng
+  const isNearCity = (px, py, minDist = 36) => {
+    for (const pt of cityPoints.values()) {
+      if (Math.hypot(px - pt.x, py - pt.y) < minDist) return true;
+    }
+    return false;
+  };
+
+  for (let i = 0; i < 4200; i += 1) {
+    const px = hash(i * 1.13, 3.7) * size;
+    const py = hash(7.9, i * 1.71) * size;
+    if (isNearCity(px, py, 34)) continue;
+
+    const forestDensity = fbm((px / size) * 11 + 4.2, (py / size) * 11 - 2.8);
+    if (forestDensity < 0.46) continue;
+
+    const treeR = 4.5 + hash(i, 9.1) * 6.5;
+    ctx.fillStyle = 'rgba(20, 36, 18, 0.42)';
+    ctx.beginPath();
+    ctx.arc(px + treeR * 0.38, py + treeR * 0.42, treeR * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = forestDensity > 0.62 ? '#294d25' : '#386330';
+    ctx.beginPath();
+    ctx.arc(px, py, treeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(104, 146, 72, 0.55)';
+    ctx.beginPath();
+    ctx.arc(px - treeR * 0.25, py - treeR * 0.25, treeR * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function createIslandLayer(THREE, scene, options) {
   const { radiusX, radiusZ, y, phase = 0, material, centerX = 0, centerZ = 0 } = options;
   const shape = new THREE.Shape();
@@ -940,7 +1107,7 @@ function createHud(root, mode) {
         </button>
       </div>
 
-      <!-- Thanh điều lính ra đồn canh ngoài thành nhanh -->
+      <!-- Thanh điều lính đồn canh nhanh ngoài thành -->
       <div class="vc-quick-guard-bar" data-field="quickGuardBar">
         <div class="vc-quick-guard-info" data-field="quickGuardInfo">Đồn canh ngoài thành: 0 lính</div>
         <div class="vc-quick-guard-btns">
@@ -1168,7 +1335,9 @@ export function createMapRenderer(root, state, config, mode) {
   scene.add(ground);
 
   const beachMaterial = new THREE.MeshStandardMaterial({ color: '#e8d59c', roughness: 0.97 });
-  const grassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+  const fallbackTerrain = createFallbackTerrainTexture(THREE, state.territories);
+  fallbackTerrain.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+  const grassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', map: fallbackTerrain, roughness: 1 });
   const terrainAsset = window.lib?.getAsset?.('island_terrain');
   if (terrainAsset?.url) {
     const loader = new THREE.TextureLoader();
@@ -1438,7 +1607,7 @@ export function createMapRenderer(root, state, config, mode) {
   function openDeployment(order) {
     activeDeployment = order;
     hud.fields.deployTitle.textContent = order.targetName;
-    const source = state.territories.find((city) => city.id === order.sourceId);
+    const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
     hud.fields.deployMeta.textContent = `${order.sourceName} · ${Math.floor(source?.units || 0)} quân sẵn sàng  →  thành địch phòng thủ ${order.targetDefense}`;
     hud.fields.deployAdvice.textContent = order.canCaptureWithMax
       ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`

@@ -1,8 +1,7 @@
 /**
- * Vạn Thành Chiến Kỳ V3.1 — Million Lords Style Targeting & Cross-Device (PC/Mobile) Responsive.
+ * Vạn Thành Chiến Kỳ V3.3 — Fix module load & pointer responsiveness, giữ trọn tính năng Million Lords + PC/Mobile.
  */
 
-import * as ThreeBundle from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {
   MAX_DT,
   PLAYER_FACTION,
@@ -23,10 +22,11 @@ import {
 } from './src/core/warLogic.js';
 import { createMapRenderer } from './src/ui/mapRenderer.js';
 
-if (!window.THREE && Object.keys(ThreeBundle).length) window.THREE = ThreeBundle;
-
 let activeCleanup = null;
 const SAVE_STORAGE_KEY = 'van_thanh_chien_ky_save_v2';
+const SCOUT_GOLD_COST = 15;
+const SCOUT_FOOD_COST = 20;
+const SCOUT_INTEL_DURATION = 90;
 
 const DEFAULT_CONFIG = {
   backgroundColor: '#101a26',
@@ -47,6 +47,26 @@ const DEFAULT_CONFIG = {
   layout: Object.fromEntries(TERRITORY_SEEDS.map(({ id, x, y }) => [id, { x, y }]))
 };
 
+async function ensureThreeLoaded() {
+  if (window.THREE) return window.THREE;
+  const cdns = [
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+    'https://unpkg.com/three@0.160.0/build/three.module.js'
+  ];
+  for (const url of cdns) {
+    try {
+      const mod = await import(url);
+      if (mod && Object.keys(mod).length) {
+        window.THREE = mod;
+        return mod;
+      }
+    } catch (err) {
+      console.warn('Thử tải Three.js từ nguồn dự phòng:', url, err);
+    }
+  }
+  throw new Error('Không thể tải thư viện đồ họa 3D Three.js.');
+}
+
 function isTouchDevice() {
   return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 }
@@ -63,13 +83,11 @@ function injectResponsiveStyles() {
       margin: 0;
       padding: 0;
       overflow: hidden;
-      touch-action: none;
       -webkit-user-select: none;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Banner chỉ dẫn khi đang chọn mục tiêu tấn công kiểu Million Lords */
     #vtc-target-banner {
       position: fixed;
       top: 76px;
@@ -118,42 +136,16 @@ function injectResponsiveStyles() {
       background: rgba(0, 0, 0, 0.55);
     }
 
-    /* Tối ưu hiển thị trên Điện thoại (màn hình dọc & ngang nhỏ) */
     @media (max-width: 768px) {
       #vtc-target-banner {
         top: 108px;
         font-size: 12px;
         padding: 7px 12px;
       }
-      /* Thu gọn các nút góc trên để không đè vào bảng tài nguyên */
       #btn-vtc-sound .vtc-btn-label,
       #btn-vtc-save .vtc-btn-label,
       #btn-vtc-reset .vtc-btn-label {
         display: none !important;
-      }
-      /* Tối ưu Popup Thành & Bảng điều quân trên màn hình điện thoại */
-      [data-field="cityPopup"],
-      [data-field="deployPanel"],
-      [data-field="cityInterior"] {
-        width: calc(100vw - 16px) !important;
-        max-width: none !important;
-        left: 8px !important;
-        right: 8px !important;
-        bottom: max(8px, env(safe-area-inset-bottom)) !important;
-        transform: none !important;
-        border-radius: 16px !important;
-        max-height: 76vh !important;
-        overflow-y: auto !important;
-      }
-    }
-
-    /* Tối ưu hiển thị trên PC màn hình rộng */
-    @media (min-width: 769px) {
-      [data-field="cityPopup"] {
-        max-width: 440px !important;
-      }
-      [data-field="deployPanel"] {
-        max-width: 420px !important;
       }
     }
   `;
@@ -180,6 +172,7 @@ function saveGameProgress(state, silent = false) {
       food: state.food,
       elapsed: state.elapsed,
       capitalProtected: state.capitalProtected,
+      scoutedCities: state.scoutedCities || {},
       territories: state.territories.map((t) => ({
         id: t.id,
         owner: t.owner,
@@ -210,6 +203,9 @@ function restoreGameProgress(state) {
     if (typeof snapshot.food === 'number') state.food = snapshot.food;
     if (typeof snapshot.elapsed === 'number') state.elapsed = snapshot.elapsed;
     if (typeof snapshot.capitalProtected === 'boolean') state.capitalProtected = snapshot.capitalProtected;
+    if (snapshot.scoutedCities && typeof snapshot.scoutedCities === 'object') {
+      state.scoutedCities = { ...snapshot.scoutedCities };
+    }
 
     const savedMap = new Map(snapshot.territories.map((item) => [item.id, item]));
     for (const territory of state.territories) {
@@ -244,18 +240,40 @@ function getRuntimeConfig(mode) {
   return config;
 }
 
-function run(mode) {
+function advanceScouts(state, dt) {
+  if (!state.scoutedCities) state.scoutedCities = {};
+  if (!Array.isArray(state.scouts) || !state.scouts.length) return;
+
+  for (let i = state.scouts.length - 1; i >= 0; i -= 1) {
+    const scout = state.scouts[i];
+    scout.elapsed += dt;
+    if (scout.elapsed >= scout.duration) {
+      state.scoutedCities[scout.targetId] = state.elapsed + SCOUT_INTEL_DURATION;
+      const target = state.territories.find((c) => c.id === scout.targetId);
+      const msg = `👁️ Trinh sát đã báo về từ ${target?.name || 'thành địch'}: Lộ rõ quân số & DEF trong ${SCOUT_INTEL_DURATION}s!`;
+      state.lastAction = { type: 'scout-complete', message: msg };
+      showToastMessage(msg);
+      window.lib?.haptics?.play('success');
+      state.scouts.splice(i, 1);
+    }
+  }
+}
+
+async function run(mode) {
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
   }
 
   injectResponsiveStyles();
+  await ensureThreeLoaded();
 
   const currentMode = mode === 'edit' ? 'edit' : 'play';
   const root = document.getElementById('game-root') || document.body;
   const config = getRuntimeConfig(currentMode);
   const state = createInitialState(config);
+  state.scoutedCities = state.scoutedCities || {};
+  state.scouts = state.scouts || [];
 
   if (currentMode === 'play' && restoreGameProgress(state)) {
     state.lastAction = {
@@ -269,7 +287,6 @@ function run(mode) {
   const canvas = renderer.canvas;
   const buttons = renderer.buttons;
 
-  /* Tạo thanh banner chỉ dẫn xuất quân kiểu Million Lords */
   let targetBanner = document.getElementById('vtc-target-banner');
   if (!targetBanner) {
     targetBanner = document.createElement('div');
@@ -329,6 +346,7 @@ function run(mode) {
   let interiorCityId = null;
   let capitalConfirmOpen = false;
   let inspectedCityId = null;
+  let scoutSeq = 1;
 
   const DRAG_THRESHOLD_PX = isTouchDevice() ? 14 : 7;
 
@@ -358,9 +376,55 @@ function run(mode) {
   };
   cancelTargetBtn?.addEventListener('click', handleCancelTargetBanner);
 
-  /* Nút Tấn công bên trong Popup Thành:
-     1. Nếu đang xem Popup của thành ĐỊCH / TRUNG LẬP -> Đóng popup thành, mở ngay bảng kéo số quân đánh thành đó.
-     2. Nếu đang xem Popup của thành TA -> Đóng popup thành ngay lập tức để lộ bản đồ cho người chơi chạm chọn thành mục tiêu (kiểu Million Lords)! */
+  function handleScoutCity() {
+    if (currentMode !== 'play' || !inspectedCityId) return;
+    const target = state.territories.find((entry) => entry.id === inspectedCityId);
+    if (!target || target.owner === PLAYER_FACTION) return;
+
+    if (state.gold < SCOUT_GOLD_COST || state.food < SCOUT_FOOD_COST) {
+      const msg = `Cần ${SCOUT_GOLD_COST} Vàng và ${SCOUT_FOOD_COST} Lương thực để cử trinh sát!`;
+      showToastMessage(msg, true);
+      window.lib?.haptics?.play('error');
+      return;
+    }
+
+    if (state.scouts.some((s) => s.targetId === target.id)) {
+      showToastMessage(`Trinh sát đang trên đường tới ${target.name}!`, true);
+      return;
+    }
+
+    const ownedCities = state.territories.filter((c) => c.owner === PLAYER_FACTION);
+    if (!ownedCities.length) return;
+    let nearestSource = ownedCities[0];
+    let bestDist = Infinity;
+    for (const c of ownedCities) {
+      const d = Math.hypot(c.x - target.x, c.y - target.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearestSource = c;
+      }
+    }
+
+    state.gold -= SCOUT_GOLD_COST;
+    state.food -= SCOUT_FOOD_COST;
+    const travelDuration = Math.max(2.2, Math.min(6.5, bestDist / 120));
+    state.scouts.push({
+      id: scoutSeq++,
+      sourceId: nearestSource.id,
+      targetId: target.id,
+      elapsed: 0,
+      duration: travelDuration
+    });
+
+    const msg = `🐎 Đã cử trinh sát từ ${nearestSource.name} đi do thám ${target.name}!`;
+    state.lastAction = { type: 'scouting', message: msg };
+    showToastMessage(msg);
+    window.warAudio?.play('march');
+    window.lib?.haptics?.play('tick');
+    renderer.render();
+  }
+  buttons.scoutCity?.addEventListener('click', handleScoutCity);
+
   function handleAttackModeToggle() {
     if (currentMode !== 'play') return;
     const inspected = inspectedCityId ? state.territories.find((entry) => entry.id === inspectedCityId) : null;
@@ -369,7 +433,7 @@ function run(mode) {
       const result = interactTerritory(state, inspected.id);
       if (result.action === 'confirm-attack') {
         inspectedCityId = null;
-        renderer.closeCityPopup?.();
+        renderer.closeCityModal();
         pendingDeployment = result;
         renderer.openDeployment(result);
         window.lib?.haptics?.play('tick');
@@ -397,7 +461,7 @@ function run(mode) {
 
     state.selectedSource = source.id;
     inspectedCityId = null;
-    renderer.closeCityPopup?.(); // ĐÓNG POPUP ĐỂ NGƯỜI CHƠI CHỌN THÀNH TRÊN BẢN ĐỒ
+    renderer.closeCityModal();
     setAttackMode(true);
 
     state.lastAction = {
@@ -409,6 +473,21 @@ function run(mode) {
   }
   buttons.attackMode?.addEventListener('click', handleAttackModeToggle);
   setAttackMode(false);
+
+  function handleMapGuard(amount) {
+    if (currentMode !== 'play' || !inspectedCityId) return;
+    const result = assignCityGuard(state, inspectedCityId, amount);
+    if (result.action === 'guard-posted' || result.action === 'guard-recalled') {
+      window.lib?.haptics?.play('success');
+      saveGameProgress(state, true);
+    } else {
+      showToastMessage(result.message, true);
+      window.lib?.haptics?.play('error');
+    }
+    renderer.render();
+  }
+  buttons.mapGuardOut?.addEventListener('click', () => handleMapGuard(1));
+  buttons.mapGuardIn?.addEventListener('click', () => handleMapGuard(-1));
 
   function handleTroopSliderInput() {
     renderer.setDeploymentCount(Number(buttons.troopSlider.value));
@@ -426,9 +505,13 @@ function run(mode) {
 
   function setRecommendedDeployment() {
     if (!pendingDeployment) return;
-    const value = pendingDeployment.canCaptureWithMax
-      ? pendingDeployment.minCaptureTroops
-      : pendingDeployment.maxTroops;
+    const target = state.territories.find((c) => c.id === pendingDeployment.targetId);
+    const revealed = !target || target.owner === PLAYER_FACTION || (state.scoutedCities?.[target.id] || 0) > state.elapsed;
+    const value = !revealed
+      ? Math.max(1, Math.floor(pendingDeployment.maxTroops * 0.5))
+      : pendingDeployment.canCaptureWithMax
+        ? pendingDeployment.minCaptureTroops
+        : pendingDeployment.maxTroops;
     buttons.troopSlider.value = String(Math.max(1, Math.min(pendingDeployment.maxTroops, value)));
     handleTroopSliderInput();
     window.lib?.haptics?.play('tick');
@@ -500,12 +583,6 @@ function run(mode) {
   buttons.capitalCancel?.addEventListener('click', handleCapitalConfirmCancel);
   buttons.capitalConfirm?.addEventListener('click', handleCapitalConfirmAbandon);
 
-  /* Chạm vào thành trên bản đồ:
-     - Nếu đang trong chế độ chọn mục tiêu (attackModeActive = true):
-       + Chạm thành địch kề bên -> Mở ngay bảng kéo quân tấn công!
-       + Chạm thành ta khác -> Gửi viện binh 1 chạm (kiểu Million Lords)!
-     - Nếu bình thường:
-       + Chạm bất kỳ thành nào -> Mở Popup thông tin & nút lệnh của thành đó. */
   function runTerritoryAction(id) {
     const tappedCity = state.territories.find((territory) => territory.id === id);
     if (!tappedCity) return;
@@ -515,7 +592,7 @@ function run(mode) {
         if (tappedCity.id === state.selectedSource) {
           setAttackMode(false);
           inspectedCityId = id;
-          renderer.openCityPopup?.(id);
+          renderer.openCityModal(id);
           renderer.render();
           return;
         }
@@ -535,7 +612,7 @@ function run(mode) {
       const result = interactTerritory(state, id);
       if (result.action === 'confirm-attack') {
         inspectedCityId = null;
-        renderer.closeCityPopup?.();
+        renderer.closeCityModal();
         pendingDeployment = result;
         renderer.openDeployment(result);
         window.lib?.haptics?.play('tick');
@@ -548,7 +625,7 @@ function run(mode) {
     }
 
     inspectedCityId = id;
-    renderer.openCityPopup?.(id);
+    renderer.openCityModal(id);
 
     if (tappedCity.owner === PLAYER_FACTION) {
       const selection = selectSourceTerritory(state, id);
@@ -735,7 +812,7 @@ function run(mode) {
         runTerritoryAction(pendingCityId);
       } else {
         inspectedCityId = null;
-        renderer.closeCityPopup?.();
+        renderer.closeCityModal();
         if (attackModeActive) setAttackMode(false);
       }
     }
@@ -819,7 +896,7 @@ function run(mode) {
         return;
       }
       inspectedCityId = null;
-      renderer.closeCityPopup?.();
+      renderer.closeCityModal();
       setAttackMode(false);
       state.selectedSource = STARTING_CITY_IDS.player;
       state.sourceSelectionExplicit = false;
@@ -840,6 +917,7 @@ function run(mode) {
       const previousAction = state.lastAction;
       const previousWinner = state.winner;
       advanceGame(state, dt);
+      advanceScouts(state, dt);
 
       if (state.lastAction !== previousAction && state.lastAction?.type === 'capture') {
         window.lib?.haptics?.play('capture');
@@ -874,6 +952,7 @@ function run(mode) {
     window.removeEventListener('resize', handleViewportChange);
     window.removeEventListener('orientationchange', handleViewportChange);
     window.removeEventListener('keydown', handleKeyDown);
+    buttons.scoutCity?.removeEventListener('click', handleScoutCity);
     buttons.attackMode?.removeEventListener('click', handleAttackModeToggle);
     buttons.troopSlider?.removeEventListener('input', handleTroopSliderInput);
     buttons.troopMinus?.removeEventListener('click', handleTroopMinus);

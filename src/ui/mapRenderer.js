@@ -93,12 +93,12 @@ const HUD_CSS = `
   .vc-city-modal{position:absolute;inset:0;z-index:7;display:none;align-items:flex-end;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(5,12,18,.52);backdrop-filter:blur(2px);pointer-events:auto}
   @media(min-height:740px){.vc-city-modal{align-items:center}}
   .vc-city-modal.show{display:flex}
-  .vc-ml-card{width:100%;max-width:450px;max-height:86vh;overflow-y:auto;padding:14px;border-radius:20px;background:linear-gradient(155deg,#1d313e,#12222c);border:1.5px solid rgba(226,199,133,.72);box-shadow:0 22px 60px rgba(0,0,0,.65);color:#f5f0e1;animation:vcPopIn .16s ease-out}
+  .vc-ml-card{width:100%;max-width:450px;max-height:86vh;overflow-y:auto;padding:14px;border-radius:20px;background:linear-gradient(155deg,#1d313e,#12222c);border:1.5px solid rgba(226,199,133,.72);box-shadow:0 22px 60px rgba(0,0,0,.65);color:#f5f0e1;pointer-events:auto;animation:vcPopIn .16s ease-out}
   @keyframes vcPopIn{from{transform:scale(.95) translateY(8px);opacity:.6}to{transform:scale(1) translateY(0);opacity:1}}
   .vc-ml-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.1)}
   .vc-ml-badge{display:inline-block;padding:2px 8px;border-radius:7px;font-size:10.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
   .vc-ml-title{margin:0;font-size:19px;font-weight:950;color:#fae5b4;line-height:1.15}
-  .vc-ml-close{width:36px;height:36px;border-radius:10px;border:1px solid #6c8891;background:#283e49;color:#fff;font-size:20px;cursor:pointer;touch-action:manipulation;flex-shrink:0}
+  .vc-ml-close{width:36px;height:36px;border-radius:10px;border:1px solid #6c8891;background:#283e49;color:#fff;font-size:20px;cursor:pointer;pointer-events:auto;touch-action:manipulation;flex-shrink:0}
 
   .vc-ml-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
   .vc-ml-stat-box{padding:8px 5px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);text-align:center}
@@ -116,11 +116,11 @@ const HUD_CSS = `
   .vc-ml-guard-box b{display:block;font-size:12px;color:#e3f3ff}
   .vc-ml-guard-box small{display:block;font-size:10.5px;color:#b2cfe4;margin-top:1px}
   .vc-ml-guard-btns{display:flex;gap:5px;flex-shrink:0}
-  .vc-ml-guard-btns button{min-height:34px;padding:0 9px;border-radius:9px;border:1px solid #8cc6f2;background:#295273;color:#fff;font-size:11px;font-weight:850;cursor:pointer;touch-action:manipulation}
+  .vc-ml-guard-btns button{min-height:34px;padding:0 9px;border-radius:9px;border:1px solid #8cc6f2;background:#295273;color:#fff;font-size:11px;font-weight:850;cursor:pointer;pointer-events:auto;touch-action:manipulation}
   .vc-ml-guard-btns button:disabled{opacity:.4}
 
   .vc-ml-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
-  .vc-ml-btn{min-height:48px;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.2);font:inherit;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 0 rgba(5,12,18,.38);text-align:center}
+  .vc-ml-btn{min-height:48px;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.2);font:inherit;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;pointer-events:auto;touch-action:manipulation;box-shadow:0 3px 0 rgba(5,12,18,.38);text-align:center}
   .vc-ml-btn b{font-size:12.5px;font-weight:900}
   .vc-ml-btn span{font-size:10px;opacity:.92}
   .vc-ml-btn.attack{background:linear-gradient(150deg,#b84a3e,#852e25);border-color:#f59e90}
@@ -2419,11 +2419,12 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function openCityInterior(cityId) {
-    const city = state.territories.find((entry) => entry.id === cityId);
+    const targetId = cityId || modalCityId || state.selectedSource;
+    const city = state.territories.find((entry) => entry.id === targetId);
     if (!city || city.owner !== PLAYER_FACTION || mode !== 'play') return false;
     closeCityModal();
-    state.selectedSource = cityId;
-    interiorCityId = cityId;
+    state.selectedSource = city.id;
+    interiorCityId = city.id;
     lastInteriorKey = '';
     hud.fields.cityInterior.classList.add('show');
     syncCityInterior();

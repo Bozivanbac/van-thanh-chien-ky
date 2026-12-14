@@ -36,6 +36,60 @@ const FACTION_TINT = {
   neutral: '#c6aa70'
 };
 
+function getFarmBonusPercent(level) {
+  return Math.max(0, Math.floor(level || 0)) * 10;
+}
+
+function getPastureBonusPercent(level) {
+  return Math.max(0, Math.floor(level || 0)) * 10;
+}
+
+function getBarracksSkinInfo(level) {
+  const lvl = Math.max(1, Math.floor(level || 1));
+  if (lvl >= 4) {
+    return {
+      tier: 4,
+      name: 'Cấm Vệ Hoàng Kim',
+      gear: 'Giáp vàng ròng · Mào lông đỏ · Thương thần',
+      icon: '👑⚔️🛡️',
+      armorHex: '#e6b84c',
+      weaponHex: '#ffe999',
+      crest: true
+    };
+  }
+  if (lvl === 3) {
+    return {
+      tier: 3,
+      name: 'Kỵ Binh Thiết Giáp',
+      gear: 'Giáp thép xanh · Mào chiến · Kích dài',
+      icon: '🐎🛡️⚔️',
+      armorHex: '#63b3ed',
+      weaponHex: '#e2e8f0',
+      crest: true
+    };
+  }
+  if (lvl === 2) {
+    return {
+      tier: 2,
+      name: 'Bộ Binh Giáp Sắt',
+      gear: 'Giáp sắt bạc · Mũ chiến · Giáo thép',
+      icon: '🛡️🗡️',
+      armorHex: '#cbd5e1',
+      weaponHex: '#f1f5f9',
+      crest: false
+    };
+  }
+  return {
+    tier: 1,
+    name: 'Dân Binh Giáo Gỗ',
+    gear: 'Áo vải · Giáo tre đầu đồng',
+    icon: '⛺🛡️',
+    armorHex: null,
+    weaponHex: '#c5d1c9',
+    crest: false
+  };
+}
+
 const HUD_CSS = `
   .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:660px;margin:0 auto}
@@ -147,6 +201,9 @@ const HUD_CSS = `
   .vc-zone-card.farm{background:linear-gradient(160deg,#c9a849 0%,#8ea242 52%,#547435 100%)}
   .vc-zone-card.pasture{background:linear-gradient(160deg,#6ca853 0%,#4e8a41 58%,#356631 100%)}
   .vc-zone-card.barracks{background:linear-gradient(160deg,#8f7048 0%,#5f4a31 55%,#3e3627 100%)}
+  .vc-zone-card.barracks.skin-t2{background:linear-gradient(160deg,#64748b 0%,#475569 55%,#1e293b 100%);border-color:#cbd5e1}
+  .vc-zone-card.barracks.skin-t3{background:linear-gradient(160deg,#2563eb 0%,#1d4ed8 55%,#1e3a8a 100%);border-color:#93c5fd}
+  .vc-zone-card.barracks.skin-t4{background:linear-gradient(160deg,#d97706 0%,#b45309 55%,#78350f 100%);border-color:#fde047}
   .vc-zone-card.expedition{background:linear-gradient(160deg,#4c7a74 0%,#335857 58%,#223c3f 100%)}
 
   .vc-zone-badge{align-self:flex-start;padding:2px 7px;border-radius:7px;background:rgba(14,24,18,.72);color:#ffe8ad;font-size:10px;font-weight:850;letter-spacing:.2px}
@@ -160,6 +217,7 @@ const HUD_CSS = `
   .vc-city-buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:880px;width:100%;margin:0 auto}
   .vc-building-card{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 6px;border:1px solid rgba(225,211,165,.35);border-radius:13px;background:rgba(13,26,28,.7);text-align:center}
   .vc-building-card .icon{font-size:20px}.vc-building-card b{font-size:11.5px;line-height:1.15}.vc-building-card small{min-height:24px;color:#c7d3c4;font-size:10px;line-height:1.2}
+  .vc-building-bonus{display:inline-block;padding:2px 6px;border-radius:6px;background:rgba(131,224,190,.18);border:1px solid rgba(131,224,190,.45);color:#98f5ce;font-size:10px;font-weight:850}
   .vc-building-upgrade{width:100%;min-height:42px;border:1px solid #b6d68f;border-radius:10px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:10.5px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}
   .vc-building-upgrade:disabled{opacity:.45;filter:saturate(.55)}
 
@@ -1002,17 +1060,42 @@ function createFarmField(THREE, materials) {
   return field;
 }
 
-function createSoldier(THREE, materials, toolType = 'spear') {
+function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1) {
+  const skin = getBarracksSkinInfo(barracksLevel);
   const soldier = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.28, 7), materials.soldierBody);
   body.position.y = 0.31;
   soldier.add(body);
+
+  if (skin.armorHex) {
+    const chestArmor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.102, 0.13, 0.17, 7),
+      new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.5, roughness: 0.34 })
+    );
+    chestArmor.position.y = 0.33;
+    soldier.add(chestArmor);
+  }
+
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), materials.skin);
   head.position.y = 0.52;
   soldier.add(head);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56), materials.helmet);
+
+  const helmetMat = skin.tier >= 2
+    ? new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.55, roughness: 0.3 })
+    : materials.helmet;
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56), helmetMat);
   helmet.position.y = 0.57;
   soldier.add(helmet);
+
+  if (skin.crest) {
+    const crest = new THREE.Mesh(
+      new THREE.ConeGeometry(0.036, 0.1, 5),
+      new THREE.MeshStandardMaterial({ color: skin.tier >= 4 ? '#ff5938' : '#63d2ff' })
+    );
+    crest.position.y = 0.67;
+    soldier.add(crest);
+  }
+
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.24, 5), materials.soldierBody);
   arm.position.set(0.13, 0.34, 0);
   arm.rotation.z = -0.45;
@@ -1021,13 +1104,17 @@ function createSoldier(THREE, materials, toolType = 'spear') {
   legs.position.y = 0.08;
   soldier.add(legs);
 
+  const weaponMat = skin.tier >= 2
+    ? new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.65, roughness: 0.25 })
+    : materials.metal;
+
   const tool = new THREE.Group();
   tool.position.set(0.19, 0.29, 0.03);
   if (toolType === 'axe') {
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.42, 5), materials.wood);
     handle.rotation.z = -0.35;
     tool.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.045), materials.metal);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.045), weaponMat);
     blade.position.set(0.08, 0.13, 0);
     blade.rotation.z = -0.35;
     tool.add(blade);
@@ -1035,7 +1122,7 @@ function createSoldier(THREE, materials, toolType = 'spear') {
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.46, 5), materials.wood);
     handle.rotation.z = -0.35;
     tool.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), materials.metal);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), weaponMat);
     blade.position.set(0.12, 0.19, 0);
     blade.rotation.z = 0.12;
     tool.add(blade);
@@ -1043,7 +1130,7 @@ function createSoldier(THREE, materials, toolType = 'spear') {
     const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.55, 5), materials.wood);
     spear.rotation.z = -0.1;
     tool.add(spear);
-    const point = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), materials.metal);
+    const point = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), weaponMat);
     point.position.set(0.03, 0.3, 0);
     tool.add(point);
   }
@@ -1052,25 +1139,59 @@ function createSoldier(THREE, materials, toolType = 'spear') {
   return soldier;
 }
 
-function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial) {
+function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial, barracksLevel = 1) {
+  const skin = getBarracksSkinInfo(barracksLevel);
   const group = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.27, 6), bodyMaterial);
   body.position.y = 0.26;
   group.add(body);
+
+  if (skin.armorHex) {
+    const armor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.084, 0.116, 0.16, 6),
+      new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.5, roughness: 0.35 })
+    );
+    armor.position.y = 0.28;
+    group.add(armor);
+  }
+
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), helmetMaterial);
   head.position.y = 0.44;
   group.add(head);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 5), helmetMaterial);
+
+  const capMat = skin.tier >= 2
+    ? new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.55, roughness: 0.3 })
+    : helmetMaterial;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 5), capMat);
   cap.position.y = 0.52;
   group.add(cap);
+
+  if (skin.crest) {
+    const plume = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 5, 5),
+      new THREE.MeshStandardMaterial({ color: skin.tier >= 4 ? '#ff5938' : '#63d2ff' })
+    );
+    plume.position.y = 0.59;
+    group.add(plume);
+  }
+
   const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.48, 4), weaponMaterial);
   spear.position.set(0.13, 0.38, 0.01);
   spear.rotation.z = -0.08;
   group.add(spear);
+
+  if (skin.tier >= 2) {
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.032, 0.1, 4),
+      new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.65, roughness: 0.25 })
+    );
+    tip.position.set(0.15, 0.63, 0.01);
+    group.add(tip);
+  }
   return group;
 }
 
-function createHorse(THREE, materials, armored = false) {
+function createHorse(THREE, materials, armored = false, barracksLevel = 3) {
   const horse = new THREE.Group();
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.29, 9, 8), armored ? materials.horseArmor : materials.horse);
   body.scale.set(1.55, 0.82, 0.82);
@@ -1090,7 +1211,7 @@ function createHorse(THREE, materials, armored = false) {
       horse.add(leg);
     }
   }
-  const rider = createSoldier(THREE, materials, 'spear');
+  const rider = createSoldier(THREE, materials, 'spear', barracksLevel);
   rider.scale.setScalar(0.78);
   rider.position.set(-0.02, 0.71, 0);
   horse.add(rider);
@@ -1204,7 +1325,7 @@ function createHud(root, mode) {
           </button>
           <button class="vc-ml-btn enter" type="button" data-action="modal-enter-city">
             <b>🏰 VÀO THẾ GIỚI NỘI THÀNH</b>
-            <span>Trồng trọt · Chăn nuôi · Trại lính · Tìm vật tư (Tối đa 100)</span>
+            <span>Trồng trọt · Chăn nuôi · Trại lính (Skin) · Tìm vật tư</span>
           </button>
         </div>
       </div>
@@ -1238,7 +1359,7 @@ function createHud(root, mode) {
             </div>
             <div class="vc-zone-footer">
               <b>Khu Đất Trồng Trọt</b>
-              <small data-field="plotFarm">Đất màu sẵn sàng gieo hạt</small>
+              <small data-field="plotFarm">Cấp 1: +10% vật phẩm/lính</small>
             </div>
           </div>
 
@@ -1250,19 +1371,19 @@ function createHud(root, mode) {
             </div>
             <div class="vc-zone-footer">
               <b>Trang Trại Chăn Nuôi</b>
-              <small data-field="plotPasture">Đồng cỏ chăn thả sẵn sàng</small>
+              <small data-field="plotPasture">Cấp 1: +10% thịt & lương/lính</small>
             </div>
           </div>
 
-          <div class="vc-zone-card barracks">
+          <div class="vc-zone-card barracks" data-field="barracksZoneCard">
             <span class="vc-zone-badge" data-field="barracksZoneBadge">TRẠI LÍNH · C1</span>
             <div class="vc-zone-visual">
               <div class="vc-zone-emojis" data-field="barracksZoneArt">⛺🛡️⚔️</div>
               <div class="vc-zone-rows" data-field="barracksZoneRows">🚩💂💂🚩</div>
             </div>
             <div class="vc-zone-footer">
-              <b>Doanh Trại Quân Đội</b>
-              <small data-field="plotBarracks">Trại lính · cấp 1</small>
+              <b data-field="barracksSkinTitle">Dân Binh Giáo Gỗ</b>
+              <small data-field="plotBarracks">Áo vải · Giáo tre đầu đồng</small>
             </div>
           </div>
 
@@ -1281,9 +1402,27 @@ function createHud(root, mode) {
       </div>
 
       <div class="vc-city-buildings">
-        <div class="vc-building-card"><span class="icon">🛡️</span><b>TRẠI LÍNH · <span data-field="barracksLevel">Cấp 1</span></b><small data-field="barracksEffect">5 lính/giây</small><button class="vc-building-upgrade" type="button" data-building="barracks">NÂNG TRẠI</button></div>
-        <div class="vc-building-card"><span class="icon">🌾</span><b>ĐẤT TRỒNG TRỌT · <span data-field="farmLevel">Cấp 0</span></b><small data-field="farmEffect">6 thức ăn/đội/giây</small><button class="vc-building-upgrade" type="button" data-building="farm">KHAI KHẨN ĐẤT</button></div>
-        <div class="vc-building-card"><span class="icon">🐑</span><b>TRANG TRẠI CHĂN NUÔI · <span data-field="pastureLevel">Cấp 0</span></b><small data-field="pastureEffect">0 thức ăn/giây</small><button class="vc-building-upgrade" type="button" data-building="pasture">MỞ TRẠI NUÔI</button></div>
+        <div class="vc-building-card">
+          <span class="icon" data-field="barracksIcon">🛡️</span>
+          <b>TRẠI LÍNH · <span data-field="barracksLevel">Cấp 1</span></b>
+          <span class="vc-building-bonus" data-field="barracksBonusBadge">Skin: Dân Binh</span>
+          <small data-field="barracksEffect">5 lính/giây · Nâng để đổi skin quân</small>
+          <button class="vc-building-upgrade" type="button" data-building="barracks">NÂNG TRẠI</button>
+        </div>
+        <div class="vc-building-card">
+          <span class="icon">🌾</span>
+          <b>ĐẤT TRỒNG TRỌT · <span data-field="farmLevel">Cấp 0</span></b>
+          <span class="vc-building-bonus" data-field="farmBonusBadge">+0% vật phẩm/lính</span>
+          <small data-field="farmEffect">Nâng C1: +10% vật phẩm/lính</small>
+          <button class="vc-building-upgrade" type="button" data-building="farm">KHAI KHẨN ĐẤT</button>
+        </div>
+        <div class="vc-building-card">
+          <span class="icon">🐑</span>
+          <b>CHĂN NUÔI · <span data-field="pastureLevel">Cấp 0</span></b>
+          <span class="vc-building-bonus" data-field="pastureBonusBadge">+0% lương thực/lính</span>
+          <small data-field="pastureEffect">Nâng C1: +10% lương thực/lính</small>
+          <button class="vc-building-upgrade" type="button" data-building="pasture">MỞ TRẠI NUÔI</button>
+        </div>
       </div>
 
       <div class="vc-supply-panel">
@@ -1293,8 +1432,8 @@ function createHud(root, mode) {
         </div>
         <div class="vc-actions">
           <button class="vc-action wood" type="button" data-action="wood"><b>🪵 ĐỐN GỖ RỪNG</b><span data-field="woodCrewHint">Cử lính lấy gỗ (Tối đa 100)</span></button>
-          <button class="vc-action food" type="button" data-action="food"><b>🏹 SĂN BẮN THÚ</b><span data-field="foodCrewHint">Cử lính săn thịt (Tối đa 100)</span></button>
-          <button class="vc-action farm" type="button" data-action="farm"><b>🌾 CANH TÁC RẪY</b><span data-field="farmRate">Cử lính trồng trọt</span></button>
+          <button class="vc-action food" type="button" data-action="food"><b>🏹 SĂN BẮN THÚ</b><span data-field="foodCrewHint">+0% hiệu suất săn</span></button>
+          <button class="vc-action farm" type="button" data-action="farm"><b>🌾 CANH TÁC RẪY</b><span data-field="farmRate">+0% hiệu suất trồng</span></button>
         </div>
       </div>
 
@@ -1348,10 +1487,12 @@ function createHud(root, mode) {
       estateProsperity: field('estateProsperity'),
       farmZoneBadge: field('farmZoneBadge'), farmZoneArt: field('farmZoneArt'), farmZoneRows: field('farmZoneRows'), plotFarm: field('plotFarm'),
       pastureZoneBadge: field('pastureZoneBadge'), pastureZoneArt: field('pastureZoneArt'), pastureZoneRows: field('pastureZoneRows'), plotPasture: field('plotPasture'),
-      barracksZoneBadge: field('barracksZoneBadge'), barracksZoneArt: field('barracksZoneArt'), barracksZoneRows: field('barracksZoneRows'), plotBarracks: field('plotBarracks'),
+      barracksZoneCard: field('barracksZoneCard'), barracksZoneBadge: field('barracksZoneBadge'), barracksZoneArt: field('barracksZoneArt'), barracksZoneRows: field('barracksZoneRows'),
+      barracksSkinTitle: field('barracksSkinTitle'), plotBarracks: field('plotBarracks'),
       expeditionZoneBadge: field('expeditionZoneBadge'), plotExpedition: field('plotExpedition'),
-      barracksLevel: field('barracksLevel'), barracksEffect: field('barracksEffect'), farmLevel: field('farmLevel'), farmEffect: field('farmEffect'),
-      pastureLevel: field('pastureLevel'), pastureEffect: field('pastureEffect'),
+      barracksIcon: field('barracksIcon'), barracksLevel: field('barracksLevel'), barracksBonusBadge: field('barracksBonusBadge'), barracksEffect: field('barracksEffect'),
+      farmLevel: field('farmLevel'), farmBonusBadge: field('farmBonusBadge'), farmEffect: field('farmEffect'),
+      pastureLevel: field('pastureLevel'), pastureBonusBadge: field('pastureBonusBadge'), pastureEffect: field('pastureEffect'),
       deployTitle: field('deployTitle'), deployMeta: field('deployMeta'), deployCount: field('deployCount'),
       deployMax: field('deployMax'), deployStrength: field('deployStrength'), deployStrengthPanel: hud.querySelector('.vc-deploy-strength'), deployAdvice: field('deployAdvice')
     },
@@ -1516,6 +1657,26 @@ export function createMapRenderer(root, state, config, mode) {
     routeVisual = createRouteDots(THREE, scene, state.territories, positions);
   }
 
+  function buildCitySquads(squadMaterials, barracksLevel) {
+    const garrison = new THREE.Group();
+    for (const [x, z] of [[-0.34, 0.52], [0.34, 0.52]]) {
+      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel);
+      soldier.scale.setScalar(0.76);
+      soldier.position.set(x, -0.225, z);
+      garrison.add(soldier);
+    }
+
+    const guardGroup = new THREE.Group();
+    for (const [x, z] of [[-0.68, -0.48], [0.68, 0.48], [-0.68, 0.48], [0.68, -0.48]]) {
+      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel);
+      guard.scale.setScalar(0.66);
+      guard.position.set(x, -0.21, z);
+      guard.rotation.y = Math.atan2(-x, -z) + Math.PI;
+      guardGroup.add(guard);
+    }
+    return { garrison, guardGroup };
+  }
+
   const contactShadow = createContactShadow(THREE);
   const groundBlendMaterial = createFortressGroundBlend(THREE);
   const tileMeshes = [];
@@ -1570,26 +1731,12 @@ export function createMapRenderer(root, state, config, mode) {
     fortress.position.y = -0.112;
     group.add(fortress);
 
+    const initialBarracksLvl = city.barracksLevel || 1;
     const squadMaterials = { ...materials, soldierBody: materials.soldierBody.clone(), helmet: materials.helmet.clone() };
     squadMaterials.soldierBody.color.set(ownerColor(city.owner, config));
     squadMaterials.helmet.color.set(ownerColor(city.owner, config));
-    const garrison = new THREE.Group();
-    for (const [x, z] of [[-0.34, 0.52], [0.34, 0.52]]) {
-      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal);
-      soldier.scale.setScalar(0.76);
-      soldier.position.set(x, -0.225, z);
-      garrison.add(soldier);
-    }
+    const { garrison, guardGroup } = buildCitySquads(squadMaterials, initialBarracksLvl);
     group.add(garrison);
-
-    const guardGroup = new THREE.Group();
-    for (const [x, z] of [[-0.68, -0.48], [0.68, 0.48], [-0.68, 0.48], [0.68, -0.48]]) {
-      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal);
-      guard.scale.setScalar(0.66);
-      guard.position.set(x, -0.21, z);
-      guard.rotation.y = Math.atan2(-x, -z) + Math.PI;
-      guardGroup.add(guard);
-    }
     guardGroup.visible = false;
     group.add(guardGroup);
 
@@ -1617,7 +1764,11 @@ export function createMapRenderer(root, state, config, mode) {
     label.sprite.userData.territoryId = city.id;
     tileMeshes.push(label.sprite);
     group.add(label.sprite);
-    cityVisuals.set(city.id, { group, tile, edgeRing, fortress, fortressLevel: city.level, garrison, guardGroup, guardRing, squadMaterials, ring, label, cacheKey: '', owner: city.owner });
+    cityVisuals.set(city.id, {
+      group, tile, edgeRing, fortress, fortressLevel: city.level,
+      garrison, guardGroup, barracksSkinTier: getBarracksSkinInfo(initialBarracksLvl).tier,
+      guardRing, squadMaterials, ring, label, cacheKey: '', owner: city.owner
+    });
   }
 
   const siteMaterials = {
@@ -1949,6 +2100,20 @@ export function createMapRenderer(root, state, config, mode) {
       visual.ring.visible = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId;
       visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === state.pendingSourceId ? '#f2cf72' : '#7ce7c1');
 
+      const currentSkinTier = getBarracksSkinInfo(city.barracksLevel || 1).tier;
+      if (visual.barracksSkinTier !== currentSkinTier) {
+        visual.group.remove(visual.garrison);
+        visual.group.remove(visual.guardGroup);
+        disposeObjectTree(visual.garrison);
+        disposeObjectTree(visual.guardGroup);
+        const rebuilt = buildCitySquads(visual.squadMaterials, city.barracksLevel || 1);
+        visual.garrison = rebuilt.garrison;
+        visual.guardGroup = rebuilt.guardGroup;
+        visual.group.add(visual.garrison);
+        visual.group.add(visual.guardGroup);
+        visual.barracksSkinTier = currentSkinTier;
+      }
+
       const revealed = isCityIntelVisible(city);
       const guardCount = Math.floor(city.guardUnits || 0);
       visual.guardGroup.visible = revealed && guardCount > 0;
@@ -2017,14 +2182,17 @@ export function createMapRenderer(root, state, config, mode) {
     group.add(shadow);
     const toolType = team.type === 'wood' ? 'axe' : team.type === 'farm' ? 'hoe' : 'spear';
     const factionId = team.factionId || PLAYER_FACTION;
+    const sourceCity = state.territories.find((c) => c.id === team.sourceId);
+    const bLvl = sourceCity?.barracksLevel || 1;
     const workerMaterials = { ...materials, soldierBody: materials.soldierBody.clone(), helmet: materials.helmet.clone() };
     workerMaterials.soldierBody.color.set(ownerColor(factionId, config));
     workerMaterials.helmet.color.set(ownerColor(factionId, config));
-    const model = createSoldier(THREE, workerMaterials, toolType);
+    const model = createSoldier(THREE, workerMaterials, toolType, bLvl);
     model.scale.setScalar(0.78);
     group.add(model);
     group.userData.tools = [model.userData.tool];
     group.userData.type = team.type;
+    group.userData.skinTier = getBarracksSkinInfo(bLvl).tier;
     group.userData.workerMaterials = workerMaterials;
     group.userData.factionId = factionId;
     group.userData.labelCache = '';
@@ -2050,13 +2218,21 @@ export function createMapRenderer(root, state, config, mode) {
       }
     }
     for (const team of state.workerTeams) {
+      const source = state.territories.find((entry) => entry.id === team.sourceId);
+      const currentSkinTier = getBarracksSkinInfo(source?.barracksLevel || 1).tier;
       let visual = workerVisuals.get(team.id);
+      if (visual && visual.userData.skinTier !== currentSkinTier) {
+        scene.remove(visual);
+        visual.userData.workerMaterials?.soldierBody?.dispose();
+        visual.userData.workerMaterials?.helmet?.dispose();
+        workerVisuals.delete(team.id);
+        visual = null;
+      }
       if (!visual) {
         visual = createWorkerVisual(team);
         workerVisuals.set(team.id, visual);
       }
       const site = state.resourceSites.find((entry) => entry.id === team.siteId);
-      const source = state.territories.find((entry) => entry.id === team.sourceId);
       const sitePosition = site ? worldPosition(site) : { x: 0, z: 0 };
       let x = sitePosition.x;
       let z = sitePosition.z;
@@ -2096,13 +2272,15 @@ export function createMapRenderer(root, state, config, mode) {
     shadow.position.y = 0.02;
     shadow.scale.set(0.8, 0.62, 1);
     group.add(shadow);
+    const sourceCity = state.territories.find((c) => c.id === march.sourceId);
+    const bLvl = sourceCity?.barracksLevel || 1;
     let model;
-    if (march.unitClass === 'cavalry' || march.unitClass === 'knights') {
-      model = createHorse(THREE, materials, march.unitClass === 'knights');
+    if (march.unitClass === 'cavalry' || march.unitClass === 'knights' || bLvl >= 3) {
+      model = createHorse(THREE, materials, march.unitClass === 'knights' || bLvl >= 4, bLvl);
     } else {
       model = new THREE.Group();
       for (let i = 0; i < 3; i += 1) {
-        const soldier = createSoldier(THREE, materials, 'spear');
+        const soldier = createSoldier(THREE, materials, 'spear', bLvl);
         soldier.scale.setScalar(0.66);
         soldier.position.set((i - 1) * 0.2, 0, i === 1 ? 0.04 : -0.07);
         model.add(soldier);
@@ -2112,7 +2290,8 @@ export function createMapRenderer(root, state, config, mode) {
     group.userData.label = makeRoundedLabel(THREE, 180, 64);
     group.userData.label.sprite.scale.set(1.05, 0.38, 1);
     group.userData.label.sprite.position.set(0, 1.05, 0);
-    paintLabel(group.userData.label, `${march.troops}`, march.unitClass === 'knights' ? 'HIỆP SĨ' : march.unitClass === 'cavalry' ? 'KỴ BINH' : 'BỘ BINH', ownerColor(march.factionId, config));
+    const unitTag = bLvl >= 4 ? 'CẤM VỆ' : bLvl === 3 ? 'KỴ GIÁP' : bLvl === 2 ? 'GIÁP SẮT' : 'DÂN BINH';
+    paintLabel(group.userData.label, `${march.troops}`, `${unitTag} · C${bLvl}`, ownerColor(march.factionId, config));
     group.add(group.userData.label.sprite);
     scene.add(group);
     return group;
@@ -2141,10 +2320,6 @@ export function createMapRenderer(root, state, config, mode) {
       const wobble = Math.sin(elapsed * 10 + march.id) * 0.04;
       visual.position.set(from.x + (to.x - from.x) * progress, -0.1 + wobble, from.z + (to.z - from.z) * progress);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-      if (visual.userData.cacheKey !== `${march.troops}|${march.unitClass}|${march.factionId}`) {
-        paintLabel(visual.userData.label, `${march.troops}`, march.unitClass === 'knights' ? 'HIỆP SĨ' : march.unitClass === 'cavalry' ? 'KỴ BINH' : 'BỘ BINH', ownerColor(march.factionId, config));
-        visual.userData.cacheKey = `${march.troops}|${march.unitClass}|${march.factionId}`;
-      }
     }
   }
 
@@ -2155,7 +2330,7 @@ export function createMapRenderer(root, state, config, mode) {
     shadow.position.y = 0.02;
     shadow.scale.set(0.65, 0.5, 1);
     group.add(shadow);
-    const horse = createHorse(THREE, materials, false);
+    const horse = createHorse(THREE, materials, false, 2);
     horse.scale.setScalar(0.75);
     group.add(horse);
     const label = makeRoundedLabel(THREE, 180, 64);
@@ -2359,32 +2534,44 @@ export function createMapRenderer(root, state, config, mode) {
     const fLvl = buildings[1].level;
     const pLvl = buildings[2].level;
 
+    const farmPct = getFarmBonusPercent(fLvl);
+    const nextFarmPct = getFarmBonusPercent(fLvl + 1);
+    const pasturePct = getPastureBonusPercent(pLvl);
+    const nextPasturePct = getPastureBonusPercent(pLvl + 1);
+    const skinInfo = getBarracksSkinInfo(bLvl);
+    const nextSkinInfo = getBarracksSkinInfo(bLvl + 1);
+
     setText(hud.fields.interiorName, `NỘI THÀNH ${city.name.toUpperCase()}`);
-    setText(hud.fields.interiorStats, `Thành Cấp ${city.level} · ${Math.floor(city.units)} lính đồn trú · ${city.guardUnits || 0} lính canh ngoài`);
+    setText(hud.fields.interiorStats, `Thành Cấp ${city.level} · ${Math.floor(city.units)} lính đồn trú · ${skinInfo.name}`);
     setText(hud.fields.interiorGold, Math.floor(state.gold));
     setText(hud.fields.interiorWood, Math.floor(state.wood));
     setText(hud.fields.interiorFood, Math.floor(state.food));
-    setText(hud.fields.guardStatus, `${city.guardUnits || 0} lính tuần vòng ngoài · ${Math.floor(city.units)} lính trong doanh trại`);
+    setText(hud.fields.guardStatus, `${city.guardUnits || 0} lính tuần vòng ngoài · Trang bị: ${skinInfo.name}`);
     buttons.guardOut.disabled = !owned || city.units <= 0 || Boolean(state.winner);
     buttons.guardIn.disabled = !owned || (city.guardUnits || 0) <= 0 || Boolean(state.winner);
 
     const totalDev = bLvl + fLvl + pLvl;
     setText(hud.fields.estateProsperity, totalDev >= 8 ? 'Đô Hội Trù Phú' : totalDev >= 4 ? 'Điền Trang Thịnh Vượng' : 'Vùng Đất Khai Khẩn');
 
-    setText(hud.fields.farmZoneBadge, `ĐẤT TRỒNG TRỌT · C${fLvl}`);
+    setText(hud.fields.farmZoneBadge, `TRỒNG TRỌT · C${fLvl} (+${farmPct}%)`);
     setText(hud.fields.farmZoneArt, fLvl >= 3 ? '🌾🌻🚜🌾' : fLvl >= 1 ? '🌾🌾🧑‍🌾' : '🌱🟫🌱');
     setText(hud.fields.farmZoneRows, fLvl >= 2 ? '🌾🌾🌾🌾' : fLvl >= 1 ? '🌱🌾🌱🌾' : '🟫🟫🟫🟫');
-    setText(hud.fields.plotFarm, fLvl > 0 ? `Ruộng vườn Cấp ${fLvl} · Tươi tốt` : 'Đất màu sẵn sàng gieo trồng');
+    setText(hud.fields.plotFarm, `Hiện tại: +${farmPct}% vật phẩm/lính (C${fLvl + 1}: +${nextFarmPct}%)`);
 
-    setText(hud.fields.pastureZoneBadge, `CHĂN NUÔI · C${pLvl}`);
+    setText(hud.fields.pastureZoneBadge, `CHĂN NUÔI · C${pLvl} (+${pasturePct}%)`);
     setText(hud.fields.pastureZoneArt, pLvl >= 3 ? '🐄🐎🐑🐓' : pLvl >= 1 ? '🐑🐑🌿' : '🌿🌱🌿');
     setText(hud.fields.pastureZoneRows, pLvl >= 2 ? '🪵🐑🐄🪵' : pLvl >= 1 ? '🪵🌿🐑🪵' : '🌿🌿🌿🌿');
-    setText(hud.fields.plotPasture, pLvl > 0 ? `Trang trại Cấp ${pLvl} · Đàn đông đúc` : 'Đồng cỏ chăn nuôi sẵn sàng');
+    setText(hud.fields.plotPasture, `Hiện tại: +${pasturePct}% lương thực/lính (C${pLvl + 1}: +${nextPasturePct}%)`);
 
-    setText(hud.fields.barracksZoneBadge, `TRẠI LÍNH · C${bLvl}`);
-    setText(hud.fields.barracksZoneArt, bLvl >= 3 ? '🏰🛡️⚔️🐎' : bLvl >= 2 ? '⛺🛡️⚔️' : '⛺🛡️');
-    setText(hud.fields.barracksZoneRows, bLvl >= 2 ? '🚩💂💂💂🚩' : '🚩💂💂🚩');
-    setText(hud.fields.plotBarracks, `Doanh trại Cấp ${bLvl} · Luyện quân`);
+    if (hud.fields.barracksZoneCard) {
+      hud.fields.barracksZoneCard.classList.remove('skin-t2', 'skin-t3', 'skin-t4');
+      if (skinInfo.tier >= 2) hud.fields.barracksZoneCard.classList.add(`skin-t${skinInfo.tier}`);
+    }
+    setText(hud.fields.barracksZoneBadge, `TRẠI LÍNH · C${bLvl} · SKIN T${skinInfo.tier}`);
+    setText(hud.fields.barracksZoneArt, skinInfo.icon);
+    setText(hud.fields.barracksZoneRows, bLvl >= 4 ? '👑💂💂👑' : bLvl === 3 ? '🐎🛡️🐎' : bLvl === 2 ? '🛡️🗡️🛡️' : '🚩💂💂🚩');
+    setText(hud.fields.barracksSkinTitle, skinInfo.name);
+    setText(hud.fields.plotBarracks, skinInfo.gear);
 
     const remainingSupplySlots = Math.max(0, SUPPLY_TROOP_LIMIT - supplyTroops);
     const crewStep = Math.max(1, Math.min(WORKER_CREW_SIZE, remainingSupplySlots));
@@ -2393,29 +2580,63 @@ export function createMapRenderer(root, state, config, mode) {
     setText(hud.fields.expeditionZoneBadge, `TÌM VẬT TƯ: ${supplyTroops} / ${SUPPLY_TROOP_LIMIT}`);
     setText(hud.fields.plotExpedition, remainingSupplySlots > 0 ? `Còn nhận thêm ${remainingSupplySlots} lính` : 'Đã đạt tối đa 100 lính');
     setText(hud.fields.supplyQuotaBadge, `Đang điều động: ${supplyTroops} / ${SUPPLY_TROOP_LIMIT} lính`);
-    setText(hud.fields.woodCrewHint, `+${crewStep} lính · Lấy gỗ chung`);
-    setText(hud.fields.foodCrewHint, `+${crewStep} lính · Săn thịt rừng`);
-    setText(hud.fields.farmRate, `+${crewStep} lính · +${getFarmWorkerOutput(city.level || 1, city.farmLevel || 0)}/s`);
+    setText(hud.fields.woodCrewHint, `+${crewStep} lính · Lấy gỗ rừng`);
+    setText(hud.fields.foodCrewHint, `+${crewStep} lính · +${pasturePct}% thịt săn`);
+    const baseFarmRate = getFarmWorkerOutput(city.level || 1, fLvl);
+    const boostedFarmRate = Math.round(baseFarmRate * (1 + farmPct / 100) * 10) / 10;
+    setText(hud.fields.farmRate, `+${crewStep} lính · +${farmPct}% (${boostedFarmRate}/s)`);
 
     buttons.wood.disabled = !canDispatchSupply;
     buttons.food.disabled = !canDispatchSupply;
     buttons.farm.disabled = !canDispatchSupply;
 
-    const levelFields = [hud.fields.barracksLevel, hud.fields.farmLevel, hud.fields.pastureLevel];
-    const effectFields = [hud.fields.barracksEffect, hud.fields.farmEffect, hud.fields.pastureEffect];
-    const upgradeLabels = ['NÂNG TRẠI', 'KHAI KHẨN ĐẤT', 'MỞ TRẠI NUÔI'];
-    for (let index = 0; index < buildings.length; index += 1) {
-      const info = buildings[index];
-      const button = buttons.buildingUpgrade[info.type];
-      setText(levelFields[index], `Cấp ${info.level}`);
-      setText(effectFields[index], info.effect);
-      if (info.goldCost === null) setText(button, 'ĐÃ TỐI ĐA');
-      else setText(button, `${upgradeLabels[index]} · ${info.goldCost}V/${info.woodCost}G`);
-      button.disabled = !owned || Boolean(state.winner) || info.goldCost === null || state.gold < info.goldCost || state.wood < info.woodCost;
-    }
+    setText(hud.fields.barracksIcon, skinInfo.icon.slice(0, 2));
+    setText(hud.fields.barracksLevel, `Cấp ${bLvl}`);
+    setText(hud.fields.barracksBonusBadge, `Skin: ${skinInfo.name}`);
+    setText(
+      hud.fields.barracksEffect,
+      buildings[0].goldCost === null
+        ? `${buildings[0].effect} · Đã mở khóa Skin tối đa`
+        : `${buildings[0].effect} · C${bLvl + 1} mở Skin ${nextSkinInfo.name}`
+    );
+    const bBtn = buttons.buildingUpgrade.barracks;
+    if (buildings[0].goldCost === null) setText(bBtn, 'ĐÃ TỐI ĐA');
+    else setText(bBtn, `NÂNG TRẠI · ${buildings[0].goldCost}V/${buildings[0].woodCost}G`);
+    bBtn.disabled = !owned || Boolean(state.winner) || buildings[0].goldCost === null || state.gold < buildings[0].goldCost || state.wood < buildings[0].woodCost;
+
+    setText(hud.fields.farmLevel, `Cấp ${fLvl}`);
+    setText(hud.fields.farmBonusBadge, `+${farmPct}% vật phẩm/lính`);
+    setText(
+      hud.fields.farmEffect,
+      buildings[1].goldCost === null
+        ? `Tối đa +${farmPct}% sản lượng mỗi lính`
+        : `Lính C${fLvl}: +${farmPct}% → Nâng C${fLvl + 1}: +${nextFarmPct}% vật phẩm`
+    );
+    const fBtn = buttons.buildingUpgrade.farm;
+    if (buildings[1].goldCost === null) setText(fBtn, 'ĐÃ TỐI ĐA');
+    else setText(fBtn, `NÂNG RUỘNG · ${buildings[1].goldCost}V/${buildings[1].woodCost}G`);
+    fBtn.disabled = !owned || Boolean(state.winner) || buildings[1].goldCost === null || state.gold < buildings[1].goldCost || state.wood < buildings[1].woodCost;
+
+    setText(hud.fields.pastureLevel, `Cấp ${pLvl}`);
+    setText(hud.fields.pastureBonusBadge, `+${pasturePct}% lương thực/lính`);
+    setText(
+      hud.fields.pastureEffect,
+      buildings[2].goldCost === null
+        ? `Tối đa +${pasturePct}% thịt & lương mỗi lính`
+        : `Lính C${pLvl}: +${pasturePct}% → Nâng C${pLvl + 1}: +${nextPasturePct}% lương thực`
+    );
+    const pBtn = buttons.buildingUpgrade.pasture;
+    if (buildings[2].goldCost === null) setText(pBtn, 'ĐÃ TỐI ĐA');
+    else setText(pBtn, `NÂNG NUÔI · ${buildings[2].goldCost}V/${buildings[2].woodCost}G`);
+    pBtn.disabled = !owned || Boolean(state.winner) || buildings[2].goldCost === null || state.gold < buildings[2].goldCost || state.wood < buildings[2].woodCost;
 
     const actionMessage = state.lastAction?.territoryId === city.id ? state.lastAction.message : '';
-    setText(hud.fields.interiorStatus, !owned ? 'Thành này đã đổi chủ.' : actionMessage || 'Phát triển đất trồng trọt, trang trại chăn nuôi và điều tối đa 100 lính đi tìm vật tư.');
+    setText(
+      hud.fields.interiorStatus,
+      !owned
+        ? 'Thành này đã đổi chủ.'
+        : actionMessage || `Ruộng lúa (+${farmPct}%) & Chăn nuôi (+${pasturePct}%) tăng trực tiếp vật phẩm mỗi lính kiếm được; Trại lính C${bLvl} trang bị ${skinInfo.name}.`
+    );
   }
 
   function openCityInterior(cityId) {

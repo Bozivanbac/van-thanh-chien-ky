@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ V3.3 — Fix module load & pointer responsiveness, giữ trọn tính năng Million Lords + PC/Mobile.
+ * Vạn Thành Chiến Kỳ V3.4 — Compact Mobile HUD, 2-Finger Pinch-to-Zoom & Million Lords Scouting.
  */
 
 import {
@@ -88,28 +88,37 @@ function injectResponsiveStyles() {
       -webkit-tap-highlight-color: transparent;
     }
 
+    /* Đưa thông báo toast xuống phía trên thanh đáy để không che bảng chỉ số trên đầu */
+    #vtc-toast {
+      top: auto !important;
+      bottom: 84px !important;
+      font-size: 12px !important;
+      padding: 6px 12px !important;
+      max-width: calc(100vw - 24px);
+    }
+
     #vtc-target-banner {
       position: fixed;
-      top: 76px;
+      top: 112px;
       left: 50%;
       transform: translateX(-50%) translateY(-16px);
       z-index: 1200;
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 8px 14px;
+      gap: 8px;
+      padding: 6px 12px;
       border-radius: 999px;
       background: rgba(153, 27, 27, 0.94);
       border: 1.5px solid rgba(254, 202, 202, 0.7);
       color: #fff;
       font-family: system-ui, -apple-system, sans-serif;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.2s ease;
-      max-width: calc(100vw - 24px);
+      max-width: calc(100vw - 20px);
       white-space: nowrap;
     }
     #vtc-target-banner.active {
@@ -126,26 +135,34 @@ function injectResponsiveStyles() {
       border: 1px solid rgba(255, 255, 255, 0.45);
       color: #fff;
       border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 12px;
+      padding: 3px 9px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
       flex-shrink: 0;
     }
-    #vtc-target-banner button:hover {
-      background: rgba(0, 0, 0, 0.55);
-    }
 
-    @media (max-width: 768px) {
-      #vtc-target-banner {
-        top: 108px;
-        font-size: 12px;
-        padding: 7px 12px;
+    /* Gom gọn 3 nút Âm thanh / Lưu / Chơi lại khi trên Mobile */
+    @media (max-width: 768px), (max-height: 540px) {
+      #vtc-top-controls, .vtc-controls {
+        top: 6px !important;
+        left: 6px !important;
+        gap: 4px !important;
+      }
+      #btn-vtc-sound, #btn-vtc-save, #btn-vtc-reset {
+        padding: 4px 7px !important;
+        font-size: 12px !important;
+        min-height: 28px !important;
+        border-radius: 8px !important;
       }
       #btn-vtc-sound .vtc-btn-label,
       #btn-vtc-save .vtc-btn-label,
       #btn-vtc-reset .vtc-btn-label {
         display: none !important;
+      }
+      #vtc-target-banner {
+        top: 102px;
+        font-size: 11.5px;
       }
     }
   `;
@@ -331,6 +348,9 @@ async function run(mode) {
   saveBtn?.addEventListener('click', handleManualSave);
   resetBtn?.addEventListener('click', handleResetGame);
 
+  /* Trạng thái đa chạm (Pinch-to-Zoom 2 ngón tay trên Mobile) + Kéo map */
+  const activePointers = new Map();
+  let lastPinchDist = null;
   let draggingId = null;
   let activePointerId = null;
   let pendingCityId = null;
@@ -745,11 +765,31 @@ async function run(mode) {
     return null;
   }
 
+  function getPinchDistance() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   function handlePointerDown(event) {
     if (event.button !== undefined && event.button !== 0) return;
-    if (activePointerId !== null) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.setPointerCapture?.(event.pointerId);
+
+    /* Khi chạm ngón thứ 2 -> chuyển sang chế độ Pinch-to-Zoom 2 ngón tay */
+    if (activePointers.size === 2) {
+      lastPinchDist = getPinchDistance();
+      isPanning = true;
+      pointerMoved = true;
+      pendingCityId = null;
+      draggingId = null;
+      return;
+    }
+
+    if (activePointers.size > 2) return;
+
     activePointerId = event.pointerId;
     pointerStart = { x: event.clientX, y: event.clientY };
     pointerLast = { x: event.clientX, y: event.clientY };
@@ -760,10 +800,25 @@ async function run(mode) {
     pendingCityId = pickCityWithTouchAssist(event.clientX, event.clientY);
     isPanning = !pendingCityId;
     draggingId = currentMode === 'edit' ? pendingCityId : null;
-    canvas.setPointerCapture?.(event.pointerId);
   }
 
   function handlePointerMove(event) {
+    if (activePointers.has(event.pointerId)) {
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+
+    /* Xử lý chụm/mở 2 ngón tay để Zoom bản đồ mượt mà */
+    if (activePointers.size === 2) {
+      const currentDist = getPinchDistance();
+      if (currentDist && lastPinchDist && lastPinchDist > 10) {
+        const ratio = lastPinchDist / currentDist;
+        renderer.zoomBy?.(ratio);
+        renderer.render();
+      }
+      lastPinchDist = currentDist;
+      return;
+    }
+
     if (event.pointerId !== activePointerId || !pointerStart || !pointerLast) return;
     const totalDistance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
     const deltaX = event.clientX - pointerLast.x;
@@ -806,7 +861,22 @@ async function run(mode) {
   }
 
   function handlePointerUp(event) {
-    if (event.pointerId !== activePointerId) return;
+    activePointers.delete(event.pointerId);
+    try { canvas.releasePointerCapture?.(event.pointerId); } catch (_) { /* already released */ }
+
+    if (activePointers.size < 2) {
+      lastPinchDist = null;
+    }
+
+    if (event.pointerId !== activePointerId) {
+      if (activePointers.size === 0) {
+        activePointerId = null;
+        isPanning = false;
+        pointerMoved = false;
+      }
+      return;
+    }
+
     if (currentMode === 'play' && !isPanning && !pointerMoved) {
       if (pendingCityId) {
         runTerritoryAction(pendingCityId);
@@ -823,7 +893,7 @@ async function run(mode) {
       }
     }
     if (isPanning && event.type !== 'pointercancel') renderer.flingPan(panVelocityX, panVelocityY);
-    try { canvas.releasePointerCapture?.(event.pointerId); } catch (_) { /* already released */ }
+
     activePointerId = null;
     pendingCityId = null;
     pointerStart = null;
@@ -867,6 +937,12 @@ async function run(mode) {
         event.preventDefault();
         runTerritoryAction(state.selectedTarget);
       }
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      renderer.zoomBy?.(0.85);
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      renderer.zoomBy?.(1.18);
     } else if (event.key.toLowerCase() === 'a') {
       event.preventDefault();
       handleAttackModeToggle();

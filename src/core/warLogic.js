@@ -1,7 +1,8 @@
 /**
  * Pure strategy rules for Vạn Thành Chiến Kỳ.
  * An 81-city kingdom map, six rival lords, per-second recruitment, city guards
- * and one-soldier resource haulers. Friendly cities can be reinforced with one tap;
+ * and resource haulers (capped at 100 supply troops for the player).
+ * Friendly cities can be reinforced with one tap;
  * battles resolve when infantry, cavalry or knights arrive at a hostile fortress.
  */
 
@@ -29,6 +30,7 @@ export const UPGRADE_COST_PER_LEVEL = 9;
 export const UPGRADE_COST_GROWTH = 1.20155;
 export const WOOD_COST_PER_LEVEL = 40;
 export const WORKER_CREW_SIZE = 1;
+export const PLAYER_MAX_SUPPLY_TROOPS = 100;
 export const WORKER_CARRY_CAPACITY = 500;
 export const WOOD_PER_TEAM_PER_SECOND = 5;
 export const FOOD_PER_TEAM_PER_SECOND = 8;
@@ -89,8 +91,8 @@ export function getCityLevelVP(level) {
 
 const CITY_BUILDING_RULES = Object.freeze({
   barracks: { field: 'barracksLevel', initialLevel: 1, maxLevel: 10, title: 'Trại lính', goldBase: 35, goldStep: 20, woodBase: 40, woodStep: 20 },
-  farm: { field: 'farmLevel', initialLevel: 0, maxLevel: 6, title: 'Ruộng trồng trọt', goldBase: 25, goldStep: 20, woodBase: 35, woodStep: 20 },
-  pasture: { field: 'pastureLevel', initialLevel: 0, maxLevel: 5, title: 'Khu chăn nuôi', goldBase: 20, goldStep: 15, woodBase: 30, woodStep: 18 }
+  farm: { field: 'farmLevel', initialLevel: 0, maxLevel: 6, title: 'Đất trồng trọt', goldBase: 25, goldStep: 20, woodBase: 35, woodStep: 20 },
+  pasture: { field: 'pastureLevel', initialLevel: 0, maxLevel: 5, title: 'Trang trại chăn nuôi', goldBase: 20, goldStep: 15, woodBase: 30, woodStep: 18 }
 });
 
 export function getCityBuildingInfo(city, type) {
@@ -341,6 +343,10 @@ export function getFactionTroopCount(state, factionId) {
   return stationed + workers;
 }
 
+export function getPlayerSupplyTroopCount(state) {
+  return state.workerTeams.reduce((count, team) => count + ((team.factionId || PLAYER_FACTION) === PLAYER_FACTION ? team.workers : 0), 0);
+}
+
 export function getOwnedCount(state) {
   return getFactionCount(state, PLAYER_FACTION);
 }
@@ -367,8 +373,6 @@ export function getCaptureVPRequirement(state, target, attackerFactionId = PLAYE
   const rivalThreshold = Math.max(cityThreshold, MIN_RIVAL_CAPTURE_VP);
   const attackerVP = getFactionVP(state, attackerFactionId);
   const defenderVP = getFactionVP(state, target.owner);
-  // Underdogs may challenge upward once they meet the city's own tier. Leaders
-  // need at least the defender's current VP before attacking downward.
   return attackerVP >= defenderVP ? Math.max(rivalThreshold, defenderVP) : rivalThreshold;
 }
 
@@ -469,7 +473,7 @@ export function upgradeCity(state, cityId = state.selectedSource) {
   state.gold -= goldCost;
   state.wood -= woodCost;
   city.level += 1;
-  const message = `${city.name} lên cấp ${city.level}: +${getDefenseBonus(city.level) * 100}% phòng thủ.`;
+  const message = `${city.name} lên cấp ${city.level}: +${Math.round(getDefenseBonus(city.level) * 100)}% phòng thủ.`;
   state.lastAction = { type: 'upgraded', territoryId: city.id, message };
   return { action: 'upgraded', message, goldCost, woodCost, level: city.level, defenseBonus: getDefenseBonus(city.level) };
 }
@@ -563,16 +567,24 @@ function retargetWorkerTeam(state, team, fromSite) {
   return true;
 }
 
-/** Sends one soldier to collect a full 500 supplies, changing patches if needed. */
+/** Sends soldiers to collect supplies, capped at PLAYER_MAX_SUPPLY_TROOPS (100). */
 export function assignWorker(state, type) {
   if (state.winner) return { action: 'game-over', message: 'Cuộc chinh phạt đã kết thúc.' };
   if (type !== 'wood' && type !== 'food' && type !== 'farm') return { action: 'invalid', message: 'Lệnh lao động không hợp lệ.' };
+
+  const currentSupplyTroops = getPlayerSupplyTroopCount(state);
+  if (currentSupplyTroops + WORKER_CREW_SIZE > PLAYER_MAX_SUPPLY_TROOPS) {
+    const message = `Đã đạt giới hạn tối đa ${PLAYER_MAX_SUPPLY_TROOPS} lính đi tìm vật tư!`;
+    state.lastAction = { type: 'supply-limit', message };
+    return { action: 'supply-limit', message };
+  }
+
   const source = getTerritory(state, state.selectedSource);
   if (!source || source.owner !== PLAYER_FACTION) {
     return { action: 'invalid', message: 'Chọn thành xuất quân trước.' };
   }
   if (source.units < WORKER_CREW_SIZE) {
-    return { action: 'insufficient', message: `Cần ${WORKER_CREW_SIZE} lính tại thành để lập đội lao động.` };
+    return { action: 'insufficient', message: `Cần ${WORKER_CREW_SIZE} lính tại thành để lập đội tìm vật tư.` };
   }
   const site = findNearestResourceSite(state, type, source.x, source.y);
   if (!site) return { action: 'no-site', message: 'Không tìm thấy bãi tài nguyên.' };
@@ -593,12 +605,13 @@ export function assignWorker(state, type) {
     workTimer: 0
   };
   state.workerTeams.push(team);
+  const totalOut = currentSupplyTroops + WORKER_CREW_SIZE;
   const message = type === 'wood'
-    ? `${WORKER_CREW_SIZE} lính đang tới rừng đốn cây.`
+    ? `${WORKER_CREW_SIZE} lính đang tới rừng đốn cây (${totalOut}/${PLAYER_MAX_SUPPLY_TROOPS}).`
     : type === 'farm'
-      ? `${WORKER_CREW_SIZE} lính đang tới ruộng trồng trọt.`
-      : `${WORKER_CREW_SIZE} lính đang đi săn để kiếm thức ăn.`;
-  state.lastAction = { type: 'worker', workerType: type, message };
+      ? `${WORKER_CREW_SIZE} lính đang tới ruộng trồng trọt (${totalOut}/${PLAYER_MAX_SUPPLY_TROOPS}).`
+      : `${WORKER_CREW_SIZE} lính đang đi săn tìm thức ăn (${totalOut}/${PLAYER_MAX_SUPPLY_TROOPS}).`;
+  state.lastAction = { type: 'worker', workerType: type, territoryId: source.id, message };
   return { action: 'assigned', message, teamId: team.id, siteId: site.id };
 }
 

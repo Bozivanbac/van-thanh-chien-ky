@@ -36,81 +36,114 @@ const FACTION_TINT = {
 
 const HUD_CSS = `
   .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-  .vc-top{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:14px;right:14px;max-width:672px;margin:0 auto}
-  .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-height:52px}
-  .vc-title{flex:1;margin:0;text-align:center;font-size:clamp(18px,3.2vw,26px);line-height:1.1;letter-spacing:.8px;font-weight:900;color:#f4e3b2;text-shadow:0 3px 12px #111a24}
-  .vc-home-button{padding:8px 12px;min-height:46px;flex:none;border:1px solid #9bc8f4;border-radius:14px;background:linear-gradient(145deg,#367bb3,#225d8e);color:#f1f7ff;font:900 12px system-ui,sans-serif;letter-spacing:.3px;pointer-events:auto;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 0 rgba(9,20,29,.35)}
-  .vc-home-button:active{transform:translateY(2px);filter:brightness(1.15)}
-  .vc-card{background:linear-gradient(135deg,rgba(21,34,46,.95),rgba(27,43,55,.93));border:1px solid rgba(213,190,132,.36);border-radius:18px;box-shadow:0 10px 26px rgba(5,14,22,.32);backdrop-filter:blur(6px)}
-  .vc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:7px}
-  .vc-stat{min-height:52px;border:0;border-radius:11px;background:rgba(255,255,255,.05);display:flex;flex-direction:column;justify-content:center;align-items:center;color:inherit;font:inherit}
-  .vc-score-button{pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-score-button:active{filter:brightness(1.25)}
-  .vc-stat b{font-size:clamp(17px,2.8vw,23px);line-height:1.05;color:#fff5dc}
-  .vc-stat span{font-size:11px;letter-spacing:.6px;color:#aebdbe;text-transform:uppercase;font-weight:750;margin-top:3px}
-  .vc-resources{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;padding:6px}
-  .vc-resource{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;background:rgba(255,255,255,.05);min-height:34px;font-size:15px;font-weight:850;color:#fff3d3}
-  .vc-map-legend{display:flex;justify-content:flex-end;gap:12px;margin:5px 4px 0;color:#e2e9db;font-size:11px;font-weight:750;text-shadow:0 1px 5px #101820}
-  .vc-map-legend span{display:inline-flex;align-items:center;gap:4px}.vc-map-legend b{display:inline-flex;width:17px;height:17px;align-items:center;justify-content:center;border-radius:50%;font-size:11px;color:#fff}
+
+  /* GÓC TRÊN TRÁI: Cụm chỉ số & tài nguyên nhỏ gọn */
+  .vc-tl{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:10px;display:flex;flex-direction:column;gap:5px;max-width:255px}
+  .vc-lord-bar{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:14px;background:linear-gradient(145deg,rgba(19,32,44,.92),rgba(26,44,58,.9));border:1.5px solid rgba(226,198,130,.55);box-shadow:0 6px 16px rgba(5,12,20,.4)}
+  .vc-lord-crest{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#3577b5,#1e4d7a);border:1.5px solid #9fd0ff;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;box-shadow:inset 0 1px 4px rgba(255,255,255,.35)}
+  .vc-lord-stats{display:flex;align-items:center;gap:6px}
+  .vc-mini-stat{display:flex;flex-direction:column;align-items:center;padding:2px 5px;border-radius:8px;background:rgba(255,255,255,.06);border:0;color:inherit;font:inherit}
+  .vc-mini-stat b{font-size:13px;line-height:1.05;color:#fff4d4;font-variant-numeric:tabular-nums}
+  .vc-mini-stat span{font-size:9px;font-weight:800;color:#9eb5b8;letter-spacing:.3px;margin-top:1px}
+  .vc-score-button{pointer-events:auto;cursor:pointer;touch-action:manipulation;border:1px solid rgba(243,216,136,.35)}
+  .vc-score-button:active{filter:brightness(1.25)}
+
+  .vc-res-stack{display:flex;flex-wrap:wrap;gap:4px}
+  .vc-res-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:99px;background:rgba(16,27,36,.88);border:1px solid rgba(214,190,132,.35);font-size:12px;font-weight:850;color:#fff2cf;box-shadow:0 3px 8px rgba(0,0,0,.3);font-variant-numeric:tabular-nums}
+  .vc-res-pill em{font-style:normal;font-size:12px}
+
+  /* GÓC TRÊN PHẢI: Các nút icon hệ thống + Chú giải */
+  .vc-tr{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .vc-tr-icons{display:flex;align-items:center;gap:6px}
+  .vc-icon-top{width:40px;height:40px;border-radius:12px;border:1.5px solid rgba(218,198,145,.55);background:linear-gradient(150deg,rgba(28,46,60,.94),rgba(17,29,40,.92));color:#f5ebd0;font-size:17px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 10px rgba(0,0,0,.38)}
+  .vc-icon-top.home{border-color:#8ec5f5;background:linear-gradient(150deg,#2f6fa6,#1e4d78)}
+  .vc-icon-top:active{transform:translateY(2px);filter:brightness(1.18)}
+  .vc-map-legend{display:flex;gap:8px;padding:3px 8px;border-radius:99px;background:rgba(15,26,35,.78);border:1px solid rgba(255,255,255,.12);color:#e2e9db;font-size:10px;font-weight:750}
+  .vc-map-legend span{display:inline-flex;align-items:center;gap:3px}
+  .vc-map-legend b{display:inline-flex;width:14px;height:14px;align-items:center;justify-content:center;border-radius:50%;font-size:9px;color:#fff}
   .vc-map-legend .ready{background:#278b6b}.vc-map-legend .blocked{background:#874552}.vc-map-legend .capital{background:#39729a}.vc-edit .vc-map-legend{display:none}
-  .vc-resource em{font-style:normal;font-size:16px}
 
-  /* Bảng điều khiển thành trì & Tab hành động nhanh */
-  .vc-bottom{position:absolute;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:740px;margin:0 auto;padding:11px 12px 12px;pointer-events:auto}
-  .vc-cityline{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 6px}
-  .vc-cityname{flex:1;min-width:0;font-size:clamp(16px,2.8vw,20px);font-weight:900;color:#f6dfac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .vc-citystats{font-size:12px;color:#b7c7c6;text-align:right;white-space:nowrap}
-  .vc-status{min-height:20px;font-size:12.5px;color:#d5dfd6;line-height:1.3;margin:0 2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* DẢI THÔNG BÁO NHỎ GIỮA TRÊN */
+  .vc-toast-status{position:absolute;top:calc(62px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:min(380px,62vw);padding:4px 11px;border-radius:99px;background:rgba(15,26,35,.82);border:1px solid rgba(215,193,138,.3);color:#e6eee5;font-size:11px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,.28)}
+  @media(max-width:640px){.vc-toast-status{top:calc(96px + env(safe-area-inset-top,0px));max-width:92vw}}
 
-  /* 4 nút Tab Hành Động Chính khi bấm vào thành */
-  .vc-primary-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:7px}
-  .vc-tab-btn{min-height:66px;border:1px solid rgba(255,255,255,.18);border-radius:14px;color:#f5f3e8;background:linear-gradient(150deg,#2d4352,#1f323f);font:inherit;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;cursor:pointer;pointer-events:auto;touch-action:manipulation;box-shadow:0 4px 0 rgba(5,13,19,.35);padding:6px 4px;transition:transform .1s ease,filter .15s ease}
-  .vc-tab-btn b{font-size:13px;line-height:1.1;letter-spacing:.2px;text-align:center}
-  .vc-tab-btn span{font-size:10.5px;line-height:1.15;color:#c5d4d0;text-align:center}
-  .vc-tab-btn.upgrade{background:linear-gradient(150deg,#398775,#256b62);border-color:#83ddbd}
-  .vc-tab-btn.attack{background:linear-gradient(150deg,#9b463d,#722d27);border-color:#f29b8e}
-  .vc-tab-btn.attack.active{background:linear-gradient(150deg,#d95b43,#9c3523);border-color:#ffd0b8;box-shadow:0 0 0 2px rgba(255,155,122,.35)}
-  .vc-tab-btn.guard{background:linear-gradient(150deg,#3c688a,#284a66);border-color:#8cc6f2}
-  .vc-tab-btn.enter{background:linear-gradient(150deg,#5d8244,#3c5c2d);border-color:#b6de8e}
-  .vc-tab-btn:active{transform:translateY(2px);filter:brightness(1.15)}
-  .vc-tab-btn:disabled{opacity:.42;filter:saturate(.5);cursor:default}
+  /* GÓC DƯỚI PHẢI: DUY NHẤT 1 NÚT TO VÀO THÀNH CHÍNH */
+  .vc-br{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
+  .vc-main-capital-btn{display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:18px;border:2px solid #cbe99e;background:linear-gradient(155deg,#5a893f,#365b26);color:#f9ffef;font:inherit;cursor:pointer;touch-action:manipulation;box-shadow:0 6px 0 #1f3615,0 12px 24px rgba(0,0,0,.48);transition:transform .1s ease,filter .15s ease}
+  .vc-main-capital-btn em{font-style:normal;font-size:28px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+  .vc-main-capital-btn div{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+  .vc-main-capital-btn b{font-size:14px;font-weight:950;letter-spacing:.3px;color:#fff7dc}
+  .vc-main-capital-btn span{font-size:11px;font-weight:750;color:#d6ecc8;margin-top:1px}
+  .vc-main-capital-btn:active{transform:translateY(3px);filter:brightness(1.14)}
+  .vc-main-capital-btn:disabled{opacity:.45;filter:saturate(.5)}
 
-  /* Thanh điều lính đồn canh nhanh ngoài thành */
-  .vc-quick-guard-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;margin-bottom:7px;border-radius:12px;background:rgba(13,26,38,.72);border:1px solid rgba(140,198,242,.28)}
-  .vc-quick-guard-info{font-size:12px;color:#d6e9f8;font-weight:700}
-  .vc-quick-guard-btns{display:flex;gap:6px}
-  .vc-quick-guard-btns button{padding:6px 10px;border-radius:9px;border:1px solid #8cc6f2;background:#294e6b;color:#f0f8ff;font-size:11.5px;font-weight:800;cursor:pointer;touch-action:manipulation}
-  .vc-quick-guard-btns button:disabled{opacity:.4}
+  .vc-editnote{display:none;padding:8px 12px;border-radius:12px;background:rgba(17,29,39,.92);border:1px solid rgba(220,198,140,.45);color:#e1e9dc;font-weight:800;font-size:12px;text-align:right}
+  .vc-edit .vc-main-capital-btn{display:none}
+  .vc-edit .vc-editnote{display:block}
 
-  /* Hàng nút khai thác tài nguyên */
-  .vc-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-  .vc-action{min-height:54px;border:1px solid rgba(255,255,255,.16);border-radius:12px;color:#f5f3e8;background:linear-gradient(150deg,#334956,#263a47);font:inherit;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;cursor:pointer;pointer-events:auto;touch-action:manipulation;box-shadow:0 3px 0 rgba(5,13,19,.3);padding:5px 4px}
-  .vc-action b{font-size:12.5px;line-height:1.1}
-  .vc-action span{font-size:10.5px;line-height:1.1;color:#c9d5d1;text-align:center}
-  .vc-action.wood{background:linear-gradient(150deg,#92713d,#6b542f);border-color:#c9ad72}
-  .vc-action.food{background:linear-gradient(150deg,#637b49,#425b3b);border-color:#a4c17f}
-  .vc-action.farm{background:linear-gradient(150deg,#77975b,#526d42);border-color:#b0cd83}
-  .vc-action:active{transform:translateY(2px);filter:brightness(1.15)}
-  .vc-action:disabled{opacity:.44;filter:saturate(.55);cursor:default}
+  /* POPUP NỔI TRỰC TIẾP TẠI THÀNH KHI CHẠM VÀO THÀNH */
+  .vc-city-popover{position:absolute;z-index:7;width:276px;max-width:calc(100vw - 24px);padding:11px;border-radius:18px;background:linear-gradient(150deg,rgba(20,34,46,.97),rgba(27,45,58,.96));border:1.5px solid rgba(232,204,136,.78);box-shadow:0 16px 38px rgba(4,12,20,.65);backdrop-filter:blur(6px);pointer-events:auto;display:none;flex-direction:column;gap:8px;transform:translate(-50%,-104%)}
+  .vc-city-popover.show{display:flex}
+  .vc-pop-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .vc-pop-title{min-width:0;flex:1}
+  .vc-pop-title b{display:block;font-size:15px;font-weight:950;color:#ffe6a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-pop-title span{display:block;font-size:11px;font-weight:750;color:#9cc0c4;margin-top:1px}
+  .vc-pop-close{width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:16px;font-weight:900;cursor:pointer;touch-action:manipulation;flex:none;line-height:1}
 
-  .vc-editnote{display:none;min-height:80px;align-items:center;justify-content:center;text-align:center;color:#e1e9dc;font-weight:800;font-size:15px;line-height:1.5;padding:10px}
-  .vc-edit .vc-actions,.vc-edit .vc-primary-tabs,.vc-edit .vc-quick-guard-bar{display:none}.vc-edit .vc-editnote{display:flex}
+  /* 3 ô chỉ số DEF + Lính + Level thành */
+  .vc-pop-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .vc-pop-metric{padding:6px 4px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);text-align:center}
+  .vc-pop-metric b{display:block;font-size:13.5px;font-weight:950;color:#fff5d6}
+  .vc-pop-metric span{display:block;font-size:9.5px;font-weight:800;color:#9eb6b8;margin-top:1px}
 
-  /* Màn hình Vùng Đất Bên Trong Thành (Điền trang, nương rẫy, chăn nuôi, trại lính) */
+  /* Các nút hành động ngay trong popup của thành */
+  .vc-pop-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+  .vc-pop-btn{min-height:44px;padding:5px 6px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:linear-gradient(150deg,#304a5c,#203442);color:#fff8e6;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 0 rgba(5,12,18,.45)}
+  .vc-pop-btn b{font-size:11.5px;font-weight:900}
+  .vc-pop-btn span{font-size:9.5px;color:#cfe0dc}
+  .vc-pop-btn.upgrade{background:linear-gradient(150deg,#368270,#205951);border-color:#84e0bf}
+  .vc-pop-btn.attack{background:linear-gradient(150deg,#a3453a,#6d2721);border-color:#f49f92}
+  .vc-pop-btn.attack.active{background:linear-gradient(150deg,#de573f,#9a301f);border-color:#ffe0c2;box-shadow:0 0 0 2px rgba(255,148,112,.45)}
+  .vc-pop-btn.guard{background:linear-gradient(150deg,#376486,#21425e);border-color:#8ec7f2}
+  .vc-pop-btn.gather{background:linear-gradient(150deg,#8a6b3a,#5a4322);border-color:#debc7a}
+  .vc-pop-btn.full{grid-column:1/-1}
+  .vc-pop-btn:active{transform:translateY(2px);filter:brightness(1.15)}
+  .vc-pop-btn:disabled{opacity:.42;filter:saturate(.45);cursor:default}
+
+  .vc-pop-subrow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:10px;background:rgba(11,22,31,.75);border:1px solid rgba(140,198,242,.3)}
+  .vc-pop-subrow span{font-size:11px;font-weight:800;color:#d6e9f8}
+  .vc-pop-subbtns{display:flex;gap:4px}
+  .vc-pop-subbtns button{padding:4px 9px;border-radius:7px;border:1px solid #8cc6f2;background:#294e6b;color:#f0f8ff;font-size:11px;font-weight:900;cursor:pointer;touch-action:manipulation}
+  .vc-pop-subbtns button:disabled{opacity:.38}
+
+  .vc-pop-gather{display:none;grid-template-columns:repeat(3,1fr);gap:5px}
+  .vc-pop-gather.open{display:grid}
+  .vc-pop-gbtn{padding:6px 4px;border-radius:9px;border:1px solid rgba(255,255,255,.2);color:#fff7e2;font:inherit;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;touch-action:manipulation}
+  .vc-pop-gbtn.wood{background:linear-gradient(150deg,#92713d,#6b542f);border-color:#d4b678}
+  .vc-pop-gbtn.food{background:linear-gradient(150deg,#637b49,#425b3b);border-color:#a8c782}
+  .vc-pop-gbtn.farm{background:linear-gradient(150deg,#77975b,#526d42);border-color:#b6d688}
+  .vc-pop-gbtn b{font-size:10.5px}
+  .vc-pop-gbtn span{font-size:9px;color:#dce6d5}
+  .vc-pop-gbtn:disabled{opacity:.4}
+
+  .vc-capital-action{display:none;width:100%;padding:6px 8px;border:1px solid #e59d68;border-radius:9px;background:linear-gradient(145deg,#783e37,#5f302d);color:#fff0df;font:900 10.5px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+  .vc-capital-action.visible{display:block}
+
+  /* MÀN HÌNH VÙNG ĐẤT BÊN TRONG THÀNH CHÍNH */
   .vc-city-interior{position:absolute;inset:0;z-index:9;display:none;flex-direction:column;gap:12px;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 0%,#4f7349,#223833 48%,#162529 100%);pointer-events:auto;color:#f5eedc}
   .vc-city-interior.show{display:flex}
   .vc-interior-head{display:grid;grid-template-columns:108px 1fr;gap:10px;align-items:center;max-width:860px;width:100%;margin:0 auto}
-  .vc-city-back{min-height:54px;border:1px solid #b9d49a;border-radius:14px;background:#365846;color:#f7ffeb;font-size:13px;font-weight:900;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+  .vc-city-back{min-height:50px;border:1px solid #b9d49a;border-radius:14px;background:#365846;color:#f7ffeb;font-size:13px;font-weight:900;pointer-events:auto;cursor:pointer;touch-action:manipulation}
   .vc-interior-title{text-align:center}.vc-interior-title b{display:block;font-size:clamp(20px,3.5vw,26px);color:#f6dfac}.vc-interior-title span{font-size:13px;color:#d0ddc6}
   .vc-interior-resources{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .vc-interior-resources span{display:flex;justify-content:center;gap:6px;padding:8px;border-radius:11px;background:rgba(8,20,18,.42);font-size:15px;font-weight:900}
 
-  /* Cảnh quan vùng đất bên trong thành */
   .vc-estate-scene{position:relative;max-width:860px;width:100%;margin:0 auto;border:2px solid rgba(224,204,148,.62);border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#88b596 0%,#78a464 26%,#5e8c49 65%,#4a743b 100%);box-shadow:0 14px 34px rgba(5,14,12,.45)}
   .vc-estate-banner{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:rgba(16,28,22,.72);border-bottom:1px solid rgba(224,204,148,.35);font-size:12px;font-weight:800;color:#f3e4bc}
   .vc-estate-grid{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
   @media(min-width:680px){.vc-estate-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
-  .vc-zone-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:165px;padding:10px;border-radius:16px;border:1.5px solid rgba(245,235,198,.45);overflow:hidden;box-shadow:inset 0 -18px 28px rgba(12,24,14,.42),0 6px 14px rgba(8,18,10,.28)}
+  .vc-zone-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:160px;padding:10px;border-radius:16px;border:1.5px solid rgba(245,235,198,.45);overflow:hidden;box-shadow:inset 0 -18px 28px rgba(12,24,14,.42),0 6px 14px rgba(8,18,10,.28)}
   .vc-zone-card.barracks{background:linear-gradient(160deg,#8d6f47 0%,#5f4b32 55%,#3f3829 100%)}
   .vc-zone-card.farm{background:linear-gradient(160deg,#c5a649 0%,#8ea043 52%,#567536 100%)}
   .vc-zone-card.pasture{background:linear-gradient(160deg,#6da854 0%,#4f8a42 58%,#366732 100%)}
@@ -127,12 +160,12 @@ const HUD_CSS = `
   .vc-city-buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:860px;width:100%;margin:0 auto}
   .vc-building-card{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:10px 8px;border:1px solid rgba(225,211,165,.35);border-radius:15px;background:rgba(13,26,28,.65);text-align:center}
   .vc-building-card .icon{font-size:24px}.vc-building-card b{font-size:13px;line-height:1.15}.vc-building-card small{min-height:28px;color:#c7d3c4;font-size:11.5px;line-height:1.2}
-  .vc-building-upgrade{width:100%;min-height:54px;border:1px solid #b6d68f;border-radius:11px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:12px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+  .vc-building-upgrade{width:100%;min-height:50px;border:1px solid #b6d68f;border-radius:11px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:12px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}
   .vc-building-upgrade:disabled{opacity:.45;filter:saturate(.55)}
 
   .vc-guard-panel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:11px 12px;border:1px solid rgba(225,211,165,.35);border-radius:15px;background:rgba(13,26,28,.65);max-width:860px;width:100%;margin:0 auto}
   .vc-guard-title{flex:1;min-width:180px;display:flex;flex-direction:column;gap:4px}.vc-guard-title b{font-size:14px;color:#f2dfb3}.vc-guard-title small{font-size:12px;color:#c7d3c4}
-  .vc-guard-actions{display:flex;gap:8px}.vc-guard-actions button{padding:8px 12px;min-height:52px;border:1px solid #b6d68f;border-radius:11px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:12px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-guard-actions button:disabled{opacity:.45}
+  .vc-guard-actions{display:flex;gap:8px}.vc-guard-actions button{padding:8px 12px;min-height:50px;border:1px solid #b6d68f;border-radius:11px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:12px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-guard-actions button:disabled{opacity:.45}
   .vc-interior-status{min-height:20px;max-width:860px;width:100%;margin:0 auto;color:#e6e3d5;font-size:13px;line-height:1.35;text-align:center}
 
   .vc-victory{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,17,22,.62);pointer-events:auto}
@@ -167,8 +200,6 @@ const HUD_CSS = `
   .vc-deploy-actions{display:grid;grid-template-columns:1fr 1.35fr;gap:10px;margin-top:12px}
   .vc-deploy-action{min-height:56px;border-radius:14px;border:1px solid #718e95;background:#314a55;color:#fff;font-size:15px;font-weight:900;pointer-events:auto;touch-action:manipulation}
   .vc-deploy-action.confirm{border-color:#83e4bd;background:linear-gradient(145deg,#328773,#206455);color:#f3fff9}
-  .vc-capital-action{display:none;width:100%;min-height:40px;margin:0 0 7px;border:1px solid #e59d68;border-radius:11px;background:linear-gradient(145deg,#783e37,#5f302d);color:#fff0df;font:900 12px system-ui,sans-serif;letter-spacing:.3px;pointer-events:auto;touch-action:manipulation}
-  .vc-capital-action.visible{display:block}
   .vc-capital-confirm{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(7,10,14,.82);backdrop-filter:blur(5px);pointer-events:auto}
   .vc-capital-confirm.show{display:flex}
   .vc-capital-card{width:90%;max-width:480px;padding:24px 20px;border:1px solid #e49b6d;border-radius:20px;background:linear-gradient(150deg,#432d31,#202d36);box-shadow:0 20px 70px rgba(0,0,0,.7);text-align:center}
@@ -215,6 +246,65 @@ function ownerColor(owner, config) {
   if (owner === 'bot_ash') return config.botAshColor || FACTION_TINT.bot_ash;
   if (owner === 'bot_sand') return config.botSandColor || FACTION_TINT.bot_sand;
   return config.neutralColor || FACTION_TINT.neutral;
+}
+
+function ownerFactionLabel(owner) {
+  if (owner === PLAYER_FACTION) return 'Lãnh thổ của bạn';
+  if (owner === 'neutral') return 'Thành tự do (Trung lập)';
+  return `Phe ${BOT_LABELS[owner] || 'Địch'}`;
+}
+
+/* Khôi phục nền cỏ địa hình nguyên bản của đảo (có đồi cỏ, đồng bằng và thảm thực vật tự nhiên) */
+function createIslandTerrainTexture(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+
+  // Nền cỏ xanh mướt chủ đạo
+  ctx.fillStyle = '#5f8d44';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  // Các vùng đồng cỏ sáng và thung lũng xanh trầm trải rộng khắp mặt đảo
+  const biomes = [
+    [260, 260, 290, 'rgba(126, 168, 76, 0.55)'],
+    [760, 280, 310, 'rgba(74, 122, 54, 0.52)'],
+    [300, 740, 320, 'rgba(134, 174, 82, 0.50)'],
+    [740, 730, 290, 'rgba(68, 114, 49, 0.55)'],
+    [512, 512, 340, 'rgba(116, 158, 70, 0.45)'],
+    [512, 190, 210, 'rgba(148, 182, 92, 0.38)'],
+    [512, 830, 220, 'rgba(142, 176, 88, 0.38)'],
+    [190, 512, 210, 'rgba(72, 118, 52, 0.42)'],
+    [830, 512, 210, 'rgba(145, 180, 90, 0.40)']
+  ];
+  for (const [x, y, r, color] of biomes) {
+    const grad = ctx.createRadialGradient(x, y, 20, x, y, r);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Các cụm cỏ và vân đồi li ti tự nhiên trên khắp bản đồ
+  for (let i = 0; i < 6500; i += 1) {
+    const px = (i * 173 + Math.floor(i / 29) * 31) % 1024;
+    const py = (i * 293 + Math.floor(i / 37) * 47) % 1024;
+    const radius = (i % 3) + 1.2;
+    ctx.fillStyle = i % 3 === 0
+      ? 'rgba(166, 198, 104, 0.16)'
+      : i % 3 === 1
+        ? 'rgba(52, 88, 38, 0.16)'
+        : 'rgba(112, 152, 68, 0.14)';
+    ctx.beginPath();
+    ctx.arc(px, py, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 function makeRoundedLabel(THREE, width = 256, height = 88) {
@@ -341,7 +431,6 @@ function createContactShadow(THREE) {
   return { geometry, material, texture };
 }
 
-/* Tạo kết cấu nền đất hòa quyện tự nhiên xung quanh chân thành trì */
 function createFortressGroundBlend(THREE) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -355,7 +444,6 @@ function createFortressGroundBlend(THREE) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
 
-  // Vẽ thêm đường mòn đất hướng ra cổng thành phía nam
   ctx.fillStyle = 'rgba(158, 134, 92, 0.65)';
   ctx.beginPath();
   ctx.ellipse(64, 92, 13, 24, 0, 0, Math.PI * 2);
@@ -525,7 +613,7 @@ function createTerritoryRegions(THREE, scene, territories, positions, config) {
     shape.closePath();
     const fill = new THREE.Mesh(
       new THREE.ShapeGeometry(shape),
-      new THREE.MeshBasicMaterial({ color: ownerColor(city.owner, config), transparent: true, opacity: city.owner === 'neutral' ? 0.025 : 0.075, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: ownerColor(city.owner, config), transparent: true, opacity: city.owner === 'neutral' ? 0.035 : 0.13, side: THREE.DoubleSide, depthWrite: false })
     );
     fill.rotation.x = -Math.PI / 2;
     fill.position.y = -0.075;
@@ -534,7 +622,7 @@ function createTerritoryRegions(THREE, scene, territories, positions, config) {
     const lineGeometry = new THREE.BufferGeometry().setFromPoints(polygon.map((point) => new THREE.Vector3(point.x, -0.022, point.z)));
     const line = new THREE.LineLoop(lineGeometry, new THREE.LineDashedMaterial({
       color: ownerColor(city.owner, config), dashSize: 0.24, gapSize: 0.14,
-      transparent: true, opacity: city.owner === 'neutral' ? 0.22 : 0.7, depthWrite: false
+      transparent: true, opacity: city.owner === 'neutral' ? 0.25 : 0.72, depthWrite: false
     }));
     line.computeLineDistances();
     line.renderOrder = 4;
@@ -592,7 +680,6 @@ function createFortress(THREE, owner, config, level = 1) {
     if (flagged) addBanner(parent, x + 0.13, 0.18 + height + capHeight + 0.12, z, 0.24, 0.14);
   };
 
-  /* Gò đất tự nhiên và đá cuội viền chân thành để khớp hoàn toàn với mặt đất đảo */
   const foundation = new THREE.Group();
   body.add(foundation);
   addMesh(foundation, new THREE.CylinderGeometry(0.76, 0.96, 0.08, 16), earthMound, 0, 0.03, 0);
@@ -896,74 +983,110 @@ function createHud(root, mode) {
   const hud = document.createElement('div');
   hud.className = `vc-hud${mode === 'edit' ? ' vc-edit' : ''}`;
   hud.innerHTML = `
-    <div class="vc-top">
-      <div class="vc-headrow"><h1 class="vc-title">VẠN THÀNH CHIẾN KỲ</h1><button class="vc-home-button" data-action="home" aria-label="Trở về thành chính">⌂ THÀNH CHÍNH</button></div>
-      <div class="vc-card vc-stats">
-        <div class="vc-stat"><b data-field="cities">1 / 81</b><span>THÀNH</span></div>
-        <div class="vc-stat"><b data-field="army">250</b><span>QUÂN TA</span></div>
-        <button class="vc-stat vc-score-button" data-action="scoreboard" aria-label="Mở bảng xếp hạng VP"><b data-field="vp">20</b><span>VP · BXH</span></button>
-        <div class="vc-stat"><b data-field="gold">100</b><span>VÀNG</span></div>
+    <!-- GÓC TRÊN TRÁI: Chỉ số lãnh chúa & tài nguyên gọn nhẹ -->
+    <div class="vc-tl">
+      <div class="vc-lord-bar">
+        <div class="vc-lord-crest">👑</div>
+        <div class="vc-lord-stats">
+          <div class="vc-mini-stat"><b data-field="cities">1/81</b><span>THÀNH</span></div>
+          <div class="vc-mini-stat"><b data-field="army">250</b><span>QUÂN</span></div>
+          <button class="vc-mini-stat vc-score-button" data-action="scoreboard" aria-label="Mở bảng xếp hạng VP"><b data-field="vp">20</b><span>VP · BXH</span></button>
+        </div>
       </div>
-      <div class="vc-card vc-resources">
-        <div class="vc-resource"><em>🪵</em><b data-field="wood">100</b></div>
-        <div class="vc-resource"><em>🍖</em><b data-field="food">500</b></div>
-        <div class="vc-resource"><em>👷</em><b data-field="workers">0</b></div>
+      <div class="vc-res-stack">
+        <span class="vc-res-pill"><em>🪙</em><b data-field="gold">100</b></span>
+        <span class="vc-res-pill"><em>🪵</em><b data-field="wood">100</b></span>
+        <span class="vc-res-pill"><em>🍖</em><b data-field="food">500</b></span>
+        <span class="vc-res-pill"><em>👷</em><b data-field="workers">0</b></span>
       </div>
-      <div class="vc-map-legend"><span><b class="ready">⚔</b> Đánh được</span><span><b class="blocked">🔒</b> Chưa thể</span><span><b class="capital">🛡</b> Thủ đô</span></div>
     </div>
 
-    <div class="vc-card vc-bottom">
-      <div class="vc-cityline">
-        <div class="vc-cityname" data-field="city">CHỌN THÀNH</div>
-        <div class="vc-citystats" data-field="cityStats">Chạm thành của bạn</div>
+    <!-- GÓC TRÊN PHẢI: Nút về thành chính & chú giải nhỏ -->
+    <div class="vc-tr">
+      <div class="vc-tr-icons">
+        <button class="vc-icon-top home" data-action="home" title="Về thành chính" aria-label="Trở về thành chính">⌂</button>
       </div>
-      <button class="vc-capital-action" type="button" data-action="abandon-capital">🛡 BỎ BẢO HỘ THÀNH CHÍNH</button>
-      <div class="vc-status" data-field="status">Chạm vào thành để mở Tab Nâng cấp, Tấn công, Đồn canh và Vào thành.</div>
+      <div class="vc-map-legend"><span><b class="ready">⚔</b>Đánh</span><span><b class="blocked">🔒</b>Khóa</span><span><b class="capital">🛡</b>Thủ đô</span></div>
+    </div>
 
-      <!-- 4 Tab Hành Động Chính khi chọn thành -->
-      <div class="vc-primary-tabs">
-        <button class="vc-tab-btn upgrade" type="button" data-action="upgrade">
+    <!-- DẢI THÔNG BÁO GỌN NHẸ -->
+    <div class="vc-toast-status" data-field="status">Chạm vào thành để xem thông tin DEF, lính & điều khiển</div>
+
+    <!-- POPUP NỔI TRỰC TIẾP TẠI THÀNH KHI CHẠM VÀO THÀNH -->
+    <div class="vc-city-popover" data-field="cityPopover">
+      <div class="vc-pop-head">
+        <div class="vc-pop-title">
+          <b data-field="popName">Vọng Nguyệt</b>
+          <span data-field="popFaction">Lãnh thổ của bạn</span>
+        </div>
+        <button class="vc-pop-close" type="button" data-action="close-popover" aria-label="Đóng">×</button>
+      </div>
+
+      <!-- 3 chỉ số chính: DEF + Lính + Level thành -->
+      <div class="vc-pop-metrics">
+        <div class="vc-pop-metric"><b data-field="popDef">100 (+0%)</b><span>CHỈ SỐ DEF</span></div>
+        <div class="vc-pop-metric"><b data-field="popUnits">250</b><span>SỐ LÍNH</span></div>
+        <div class="vc-pop-metric"><b data-field="popLevel">Cấp 1</b><span>LEVEL THÀNH</span></div>
+      </div>
+
+      <!-- Nút bỏ bảo hộ thủ đô (chỉ hiện khi xem Thủ đô đang bảo hộ) -->
+      <button class="vc-capital-action" type="button" data-action="abandon-capital">🛡 BỎ BẢO HỘ THÀNH CHÍNH</button>
+
+      <!-- Các nút điều khiển của thành đang bấm -->
+      <div class="vc-pop-actions" data-field="popActions">
+        <button class="vc-pop-btn upgrade" type="button" data-action="upgrade">
           <b>⬆️ NÂNG CẤP</b>
           <span data-field="upgradeCost">9V + 40G</span>
         </button>
-        <button class="vc-tab-btn attack" type="button" data-action="attack-mode">
-          <b>⚔️ TẤN CÔNG</b>
-          <span data-field="attackModeHint">Chọn mục tiêu</span>
+        <button class="vc-pop-btn attack" type="button" data-action="attack-mode">
+          <b data-field="attackModeHint">⚔️ TẤN CÔNG</b>
+          <span data-field="attackSubHint">Chọn mục tiêu</span>
         </button>
-        <button class="vc-tab-btn guard" type="button" data-action="toggle-guard-bar">
+        <button class="vc-pop-btn guard" type="button" data-action="toggle-guard-bar">
           <b>🛡️ ĐỒN CANH</b>
-          <span data-field="guardCountBadge">0 ngoài thành</span>
+          <span data-field="guardCountBadge">0 lính ngoài</span>
         </button>
-        <button class="vc-tab-btn enter" type="button" data-action="enter-city">
-          <b>🏰 VÀO THÀNH</b>
-          <span>Điền trang & Trại</span>
+        <button class="vc-pop-btn gather" type="button" data-action="toggle-gather">
+          <b>🪓 KHAI THÁC</b>
+          <span>Gỗ · Săn · Trồng</span>
         </button>
       </div>
 
-      <!-- Thanh điều lính ra đồn canh ngoài thành nhanh -->
-      <div class="vc-quick-guard-bar" data-field="quickGuardBar">
-        <div class="vc-quick-guard-info" data-field="quickGuardInfo">Đồn canh ngoài thành: 0 lính</div>
-        <div class="vc-quick-guard-btns">
-          <button type="button" data-action="map-guard-out">+1 Ra đồn</button>
-          <button type="button" data-action="map-guard-in">-1 Thu về</button>
+      <!-- Thanh điều lính đồn canh nhanh -->
+      <div class="vc-pop-subrow" data-field="quickGuardBar" style="display:none">
+        <span data-field="quickGuardInfo">Đồn canh: 0 ngoài · 250 trong</span>
+        <div class="vc-pop-subbtns">
+          <button type="button" data-action="map-guard-out">+1 Ra</button>
+          <button type="button" data-action="map-guard-in">-1 Về</button>
         </div>
       </div>
 
-      <!-- Hàng điều dân khai thác tài nguyên -->
-      <div class="vc-actions">
-        <button class="vc-action wood" data-action="wood"><b>🪵 ĐỐN CÂY</b><span>1 lính · Gỗ chung</span></button>
-        <button class="vc-action food" data-action="food"><b>🏹 SĂN THÚ</b><span>1 lính · Thịt rừng</span></button>
-        <button class="vc-action farm" data-action="farm"><b>🌾 TRỒNG TRỌT</b><span data-field="farmRate">1 lính · Lương thực</span></button>
+      <!-- Ngăn 3 nút khai thác -->
+      <div class="vc-pop-gather" data-field="gatherDrawer">
+        <button class="vc-pop-gbtn wood" type="button" data-action="wood"><b>🪵 ĐỐN CÂY</b><span>1 lính</span></button>
+        <button class="vc-pop-gbtn food" type="button" data-action="food"><b>🏹 SĂN THÚ</b><span>1 lính</span></button>
+        <button class="vc-pop-gbtn farm" type="button" data-action="farm"><b>🌾 TRỒNG</b><span data-field="farmRate">+6/s</span></button>
       </div>
-      <div class="vc-editnote">KÉO THÀNH để sắp xếp bản đồ<br>KÉO nền để di chuyển · cuộn để thu phóng</div>
     </div>
 
-    <!-- Màn hình Vùng Đất Bên Trong Thành (Nương rẫy, Chăn nuôi, Trại lính) -->
+    <!-- GÓC DƯỚI PHẢI: DUY NHẤT 1 ICON TO VÀO THÀNH CHÍNH -->
+    <div class="vc-br">
+      <button class="vc-main-capital-btn" type="button" data-action="enter-capital" title="Vào Thành Chính">
+        <em>🏰</em>
+        <div>
+          <b>VÀO THÀNH CHÍNH</b>
+          <span data-field="capitalSubLabel">Điền trang · Trại lính</span>
+        </div>
+      </button>
+      <div class="vc-editnote">KÉO THÀNH để sắp xếp · KÉO nền để di chuyển</div>
+    </div>
+
+    <!-- Màn hình Vùng Đất Bên Trong Thành Chính (Nương rẫy, Chăn nuôi, Trại lính) -->
     <div class="vc-city-interior" data-field="cityInterior">
       <div class="vc-interior-head">
         <button class="vc-city-back" data-action="city-back">← RA BẢN ĐỒ</button>
         <div class="vc-interior-title">
-          <b data-field="interiorName">THÀNH</b>
+          <b data-field="interiorName">THÀNH CHÍNH</b>
           <span data-field="interiorStats">Cấp 1 · 250 lính</span>
         </div>
         <div class="vc-interior-resources">
@@ -973,10 +1096,9 @@ function createHud(root, mode) {
         </div>
       </div>
 
-      <!-- Cảnh quan vùng đất bên trong thành -->
       <div class="vc-estate-scene">
         <div class="vc-estate-banner">
-          <span>🏞️ VÙNG ĐẤT NỘI THÀNH & ĐIỀN TRANG</span>
+          <span>🏞️ VÙNG ĐẤT NỘI THÀNH & ĐIỀN TRANG THÀNH CHÍNH</span>
           <span data-field="estateProsperity">Trù phú: Cơ bản</span>
         </div>
         <div class="vc-estate-grid">
@@ -1069,9 +1191,13 @@ function createHud(root, mode) {
     root: hud,
     fields: {
       cities: field('cities'), army: field('army'), vp: field('vp'), gold: field('gold'), wood: field('wood'),
-      food: field('food'), workers: field('workers'), city: field('city'), cityStats: field('cityStats'),
-      status: field('status'), upgradeCost: field('upgradeCost'), attackModeHint: field('attackModeHint'),
+      food: field('food'), workers: field('workers'),
+      status: field('status'), capitalSubLabel: field('capitalSubLabel'),
+      cityPopover: field('cityPopover'), popName: field('popName'), popFaction: field('popFaction'),
+      popDef: field('popDef'), popUnits: field('popUnits'), popLevel: field('popLevel'), popActions: field('popActions'),
+      upgradeCost: field('upgradeCost'), attackModeHint: field('attackModeHint'), attackSubHint: field('attackSubHint'),
       guardCountBadge: field('guardCountBadge'), quickGuardBar: field('quickGuardBar'), quickGuardInfo: field('quickGuardInfo'),
+      gatherDrawer: field('gatherDrawer'),
       farmRate: field('farmRate'), rankings: field('rankings'),
       cityInterior: field('cityInterior'), interiorName: field('interiorName'), interiorStats: field('interiorStats'),
       interiorGold: field('interiorGold'), interiorWood: field('interiorWood'), interiorFood: field('interiorFood'),
@@ -1087,11 +1213,13 @@ function createHud(root, mode) {
     },
     buttons: {
       home: hud.querySelector('[data-action="home"]'),
+      enterCapital: hud.querySelector('[data-action="enter-capital"]'),
+      closePopover: hud.querySelector('[data-action="close-popover"]'),
       attackMode: hud.querySelector('[data-action="attack-mode"]'),
       toggleGuardBar: hud.querySelector('[data-action="toggle-guard-bar"]'),
+      toggleGather: hud.querySelector('[data-action="toggle-gather"]'),
       mapGuardOut: hud.querySelector('[data-action="map-guard-out"]'),
       mapGuardIn: hud.querySelector('[data-action="map-guard-in"]'),
-      enterCity: hud.querySelector('[data-action="enter-city"]'),
       cityBack: hud.querySelector('[data-action="city-back"]'),
       guardOut: hud.querySelector('[data-action="guard-out"]'),
       guardIn: hud.querySelector('[data-action="guard-in"]'),
@@ -1144,12 +1272,12 @@ export function createMapRenderer(root, state, config, mode) {
   const cameraTarget = new THREE.Vector3(0, 0, 0);
   camera.lookAt(cameraTarget);
 
-  scene.add(new THREE.HemisphereLight('#eaf5ef', '#354b3d', 2.0));
-  const sun = new THREE.DirectionalLight('#fff1d5', 2.2);
+  scene.add(new THREE.HemisphereLight('#eaf5ef', '#354b3d', 1.85));
+  const sun = new THREE.DirectionalLight('#fff1d5', 1.9);
   sun.position.set(-8, 18, 10);
   sun.castShadow = false;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight('#b5d9db', 0.65);
+  const fill = new THREE.DirectionalLight('#b5d9db', 0.6);
   fill.position.set(9, 8, -9);
   scene.add(fill);
 
@@ -1167,18 +1295,25 @@ export function createMapRenderer(root, state, config, mode) {
   ground.position.y = -0.32;
   scene.add(ground);
 
-  const beachMaterial = new THREE.MeshStandardMaterial({ color: '#e8d59c', roughness: 0.97 });
-  const grassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+  const beachMaterial = new THREE.MeshStandardMaterial({ color: '#e6d296', roughness: 0.97 });
+  const grassMaterial = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: createIslandTerrainTexture(THREE),
+    roughness: 0.96,
+    metalness: 0.02
+  });
   const terrainAsset = window.lib?.getAsset?.('island_terrain');
   if (terrainAsset?.url) {
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
-    const terrainTexture = loader.load(terrainAsset.url, undefined, undefined, (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`));
-    terrainTexture.colorSpace = THREE.SRGBColorSpace;
-    terrainTexture.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
-    grassMaterial.map = terrainTexture;
-    grassMaterial.needsUpdate = true;
+    loader.load(terrainAsset.url, (loadedTex) => {
+      loadedTex.colorSpace = THREE.SRGBColorSpace;
+      loadedTex.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+      grassMaterial.map = loadedTex;
+      grassMaterial.needsUpdate = true;
+    });
   }
+
   createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.19, phase: 0.3, material: beachMaterial });
   createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.13, phase: 0.3, material: grassMaterial });
   const lakeSand = new THREE.MeshBasicMaterial({ color: '#d6c487', side: THREE.DoubleSide });
@@ -1250,7 +1385,6 @@ export function createMapRenderer(root, state, config, mode) {
     group.position.set(position.x, 0, position.z);
     scene.add(group);
 
-    /* Lớp nền hòa quyện tự nhiên giữa chân thành và thảm cỏ đảo */
     const groundBlend = new THREE.Mesh(new THREE.CircleGeometry(1.38, 28), groundBlendMaterial);
     groundBlend.rotation.x = -Math.PI / 2;
     groundBlend.position.y = -0.118;
@@ -1265,7 +1399,7 @@ export function createMapRenderer(root, state, config, mode) {
     const tileTint = ownerColor(city.owner, config);
     const tile = new THREE.Mesh(
       new THREE.CircleGeometry(0.84, 28),
-      new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
     );
     tile.rotation.x = -Math.PI / 2;
     tile.position.y = -0.055;
@@ -1307,7 +1441,6 @@ export function createMapRenderer(root, state, config, mode) {
     }
     group.add(garrison);
 
-    /* Đồn canh ngoài thành hiển thị rõ hơn với chòi gác + lính tuần tra */
     const guardGroup = new THREE.Group();
     for (const [x, z] of [[-0.68, -0.48], [0.68, 0.48], [-0.68, 0.48], [0.68, -0.48]]) {
       const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal);
@@ -1413,6 +1546,12 @@ export function createMapRenderer(root, state, config, mode) {
   const buttons = hud.buttons;
   buttons.scoreboard.addEventListener('click', () => hud.scoreboard.classList.add('show'));
   buttons.closeScoreboard.addEventListener('click', () => hud.scoreboard.classList.remove('show'));
+
+  buttons.toggleGather.addEventListener('click', () => {
+    hud.fields.gatherDrawer.classList.toggle('open');
+    window.lib?.haptics?.play('tick');
+  });
+
   let elapsed = 0;
   let panVelocityX = 0;
   let panVelocityZ = 0;
@@ -1421,6 +1560,48 @@ export function createMapRenderer(root, state, config, mode) {
   let interiorCityId = null;
   let lastInteriorKey = '';
   let activeDeployment = null;
+  let inspectedCityId = null;
+
+  function openCityPopover(cityId) {
+    if (mode !== 'play') return;
+    inspectedCityId = cityId;
+    lastHudKey = '';
+    hud.fields.cityPopover.classList.add('show');
+    syncHud();
+    positionCityPopover();
+  }
+
+  function closeCityPopover() {
+    inspectedCityId = null;
+    hud.fields.cityPopover.classList.remove('show');
+  }
+
+  buttons.closePopover.addEventListener('click', () => {
+    closeCityPopover();
+    window.lib?.haptics?.play('tick');
+  });
+
+  function positionCityPopover() {
+    if (!inspectedCityId || mode !== 'play') {
+      hud.fields.cityPopover.classList.remove('show');
+      return;
+    }
+    const city = state.territories.find((entry) => entry.id === inspectedCityId);
+    if (!city) {
+      closeCityPopover();
+      return;
+    }
+    const world = worldPosition(city);
+    const projected = new THREE.Vector3(world.x, 1.45, world.z).project(camera);
+    const width = root.clientWidth || GAME_WIDTH;
+    const height = root.clientHeight || GAME_HEIGHT;
+    const rawX = (projected.x * 0.5 + 0.5) * width;
+    const rawY = (-projected.y * 0.5 + 0.5) * height;
+    const clampedX = Math.max(150, Math.min(width - 150, rawX));
+    const clampedY = Math.max(255, Math.min(height - 92, rawY));
+    hud.fields.cityPopover.style.left = `${clampedX}px`;
+    hud.fields.cityPopover.style.top = `${clampedY}px`;
+  }
 
   function setDeploymentCount(value) {
     if (!activeDeployment) return;
@@ -1438,7 +1619,7 @@ export function createMapRenderer(root, state, config, mode) {
   function openDeployment(order) {
     activeDeployment = order;
     hud.fields.deployTitle.textContent = order.targetName;
-    const source = state.territories.find((city) => city.id === order.sourceId);
+    const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
     hud.fields.deployMeta.textContent = `${order.sourceName} · ${Math.floor(source?.units || 0)} quân sẵn sàng  →  thành địch phòng thủ ${order.targetDefense}`;
     hud.fields.deployAdvice.textContent = order.canCaptureWithMax
       ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
@@ -1481,6 +1662,7 @@ export function createMapRenderer(root, state, config, mode) {
     cameraTarget.x = target.x;
     cameraTarget.z = target.z;
     camera.lookAt(cameraTarget);
+    positionCityPopover();
   }
   buttons.home.addEventListener('click', focusHomeCity);
 
@@ -1498,15 +1680,15 @@ export function createMapRenderer(root, state, config, mode) {
         region.owner = city.owner;
         region.tint = cityTint;
         region.fill.material.color.set(cityTint);
-        region.fill.material.opacity = city.owner === 'neutral' ? 0.025 : city.owner === PLAYER_FACTION ? 0.1 : 0.07;
+        region.fill.material.opacity = city.owner === 'neutral' ? 0.035 : city.owner === PLAYER_FACTION ? 0.16 : 0.12;
         region.line.material.color.set(cityTint);
       }
       if (region) {
-        region.line.material.opacity = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId
-          ? 0.95 : city.owner === 'neutral' ? 0.22 : 0.68;
+        region.line.material.opacity = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId || city.id === inspectedCityId
+          ? 0.95 : city.owner === 'neutral' ? 0.25 : 0.72;
       }
-      visual.ring.visible = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId;
-      visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === state.pendingSourceId ? '#f2cf72' : '#7ce7c1');
+      visual.ring.visible = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId || city.id === inspectedCityId;
+      visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === inspectedCityId ? '#ffe38e' : '#7ce7c1');
 
       const guardCount = Math.floor(city.guardUnits || 0);
       visual.guardGroup.visible = guardCount > 0;
@@ -1791,20 +1973,28 @@ export function createMapRenderer(root, state, config, mode) {
   function syncHud() {
     const ownedCities = getFactionCount(state, PLAYER_FACTION);
     const army = getPlayerTroopCount(state);
-    const source = state.territories.find((entry) => entry.id === state.selectedSource);
+    const capitalCity = state.territories.find((entry) => entry.id === STARTING_CITY_IDS.player);
+    const inspectedCity = state.territories.find((entry) => entry.id === inspectedCityId);
     const workers = state.workerTeams.filter((team) => (team.factionId || PLAYER_FACTION) === PLAYER_FACTION).length;
     const playerVP = getFactionVP(state, PLAYER_FACTION);
     const allFactionVP = [PLAYER_FACTION, ...BOT_FACTIONS].map((factionId) => getFactionVP(state, factionId));
-    const key = [ownedCities, army, playerVP, ...allFactionVP, state.gold, state.wood, state.food, workers, source?.id, source?.units, source?.guardUnits, source?.level, source?.barracksLevel, source?.farmLevel, source?.pastureLevel, state.pendingSourceId, state.lastAction?.message, state.capitalProtected, state.winner].join('|');
+    const key = [
+      ownedCities, army, playerVP, ...allFactionVP, state.gold, state.wood, state.food, workers,
+      capitalCity?.owner, capitalCity?.level, capitalCity?.units,
+      inspectedCity?.id, inspectedCity?.owner, inspectedCity?.units, inspectedCity?.guardUnits, inspectedCity?.level,
+      state.selectedSource, state.pendingSourceId, state.lastAction?.message, state.capitalProtected, state.winner
+    ].join('|');
     if (key === lastHudKey) return;
     lastHudKey = key;
-    setText(hud.fields.cities, `${ownedCities} / ${state.territories.length}`);
+
+    setText(hud.fields.cities, `${ownedCities}/${state.territories.length}`);
     setText(hud.fields.army, Math.floor(army));
     setText(hud.fields.vp, playerVP);
     setText(hud.fields.gold, Math.floor(state.gold));
     setText(hud.fields.wood, Math.floor(state.wood));
     setText(hud.fields.food, Math.floor(state.food));
     setText(hud.fields.workers, workers);
+
     const ranking = [PLAYER_FACTION, ...BOT_FACTIONS]
       .map((factionId) => ({ factionId, vp: getFactionVP(state, factionId), cities: getFactionCount(state, factionId) }))
       .sort((a, b) => b.vp - a.vp);
@@ -1813,48 +2003,77 @@ export function createMapRenderer(root, state, config, mode) {
       return `<div class="vc-score-row"><span class="vc-score-dot" style="background:${ownerColor(entry.factionId, config)}"></span><span class="vc-score-name">${index + 1}. ${name}</span><span class="vc-score-cities">${entry.cities} thành</span><span class="vc-score-vp">${entry.vp} VP</span></div>`;
     }).join('');
 
-    const isOwned = mode === 'play' && source?.owner === PLAYER_FACTION && !state.winner;
-    buttons.enterCity.disabled = !isOwned;
-    buttons.attackMode.disabled = !isOwned || Math.floor(source?.units || 0) <= 1;
-    buttons.toggleGuardBar.disabled = !isOwned;
+    /* Nút to duy nhất ở góc phải: Vào Thành Chính */
+    const hasCapital = mode === 'play' && capitalCity?.owner === PLAYER_FACTION && !state.winner;
+    buttons.enterCapital.disabled = !hasCapital;
+    setText(hud.fields.capitalSubLabel, capitalCity ? `${capitalCity.name} · Cấp ${capitalCity.level}` : 'Điền trang · Trại lính');
 
-    const guardCount = Math.floor(source?.guardUnits || 0);
-    setText(hud.fields.guardCountBadge, `${guardCount} ngoài thành`);
-    setText(hud.fields.quickGuardInfo, `Đồn canh ${source?.name || ''}: ${guardCount} lính ngoài · ${Math.floor(source?.units || 0)} trong trại`);
-    buttons.mapGuardOut.disabled = !isOwned || Math.floor(source?.units || 0) <= 0;
-    buttons.mapGuardIn.disabled = !isOwned || guardCount <= 0;
+    setText(hud.fields.status, state.lastAction?.message || 'Chạm vào thành bất kỳ để xem chỉ số DEF, lính & hành động');
 
-    if (mode === 'edit') {
-      setText(hud.fields.city, 'CHỈNH SỬA BẢN ĐỒ 3D');
-      setText(hud.fields.cityStats, 'Kéo thành hoặc nền');
-      setText(hud.fields.status, 'Kéo thành để sắp xếp · kéo nền để di chuyển · cuộn để thu phóng.');
+    /* Cập nhật nội dung Popup của thành đang bấm */
+    if (!inspectedCity || mode !== 'play') {
+      hud.fields.cityPopover.classList.remove('show');
       return;
     }
-    const capitalSelected = mode === 'play' && state.capitalProtected && source?.id === STARTING_CITY_IDS.player;
+
+    const isOwned = inspectedCity.owner === PLAYER_FACTION && !state.winner;
+    const defBonusPct = Math.round(getDefenseBonus(inspectedCity.level) * 100);
+    const guardCount = Math.floor(inspectedCity.guardUnits || 0);
+    const totalDefUnits = Math.floor((inspectedCity.units + guardCount) * (1 + getDefenseBonus(inspectedCity.level)));
+
+    setText(hud.fields.popName, inspectedCity.name);
+    setText(hud.fields.popFaction, ownerFactionLabel(inspectedCity.owner));
+    setText(hud.fields.popDef, `${totalDefUnits} (+${defBonusPct}%)`);
+    setText(hud.fields.popUnits, `${Math.floor(inspectedCity.units)}${guardCount ? ` +${guardCount}g` : ''}`);
+    setText(hud.fields.popLevel, `Cấp ${inspectedCity.level}`);
+
+    const capitalSelected = state.capitalProtected && inspectedCity.id === STARTING_CITY_IDS.player && isOwned;
     buttons.abandonCapital.classList.toggle('visible', capitalSelected);
-    if (source) {
-      setText(hud.fields.city, `${source.name} · Cấp ${source.level}`);
-      setText(hud.fields.cityStats, capitalSelected
-        ? `${Math.floor(source.units)} lính · THỦ ĐÔ 🛡`
-        : `${Math.floor(source.units)} lính · +${Math.round(getDefenseBonus(source.level) * 100)}% thủ`);
+
+    if (isOwned) {
+      hud.fields.popActions.style.display = 'grid';
+      buttons.upgrade.style.display = 'flex';
+      buttons.toggleGuardBar.style.display = 'flex';
+      buttons.toggleGather.style.display = 'flex';
+      buttons.attackMode.classList.remove('full');
+
+      const canUpgrade = inspectedCity.level < MAX_CITY_LEVEL;
+      const goldCost = getUpgradeCost(inspectedCity.level);
+      const woodCost = getUpgradeWoodCost(inspectedCity.level);
+      setText(hud.fields.upgradeCost, inspectedCity.level >= MAX_CITY_LEVEL ? 'Cấp tối đa' : `${goldCost}V + ${woodCost}G`);
+      buttons.upgrade.disabled = !canUpgrade || state.gold < goldCost || state.wood < woodCost;
+
+      setText(hud.fields.attackModeHint, '⚔️ XUẤT QUÂN');
+      setText(hud.fields.attackSubHint, 'Chọn thành đánh');
+      buttons.attackMode.disabled = Math.floor(inspectedCity.units) <= 1;
+
+      setText(hud.fields.guardCountBadge, `${guardCount} ngoài thành`);
+      setText(hud.fields.quickGuardInfo, `Đồn canh: ${guardCount} ngoài · ${Math.floor(inspectedCity.units)} trong`);
+      buttons.toggleGuardBar.disabled = false;
+      buttons.mapGuardOut.disabled = Math.floor(inspectedCity.units) <= 0;
+      buttons.mapGuardIn.disabled = guardCount <= 0;
+
+      buttons.toggleGather.disabled = false;
+      setText(hud.fields.farmRate, `+${getFarmWorkerOutput(inspectedCity.level, inspectedCity.farmLevel || 0)}/s`);
+      const canWork = inspectedCity.units >= WORKER_CREW_SIZE;
+      buttons.wood.disabled = !canWork;
+      buttons.food.disabled = !canWork;
+      buttons.farm.disabled = !canWork;
     } else {
-      setText(hud.fields.city, 'CHỌN THÀNH CỦA BẠN');
-      setText(hud.fields.cityStats, 'Chạm thành để điều khiển');
+      /* Khi bấm vào thành địch / trung lập: hiện chỉ số DEF, lính, level và nút Tấn Công ngay */
+      hud.fields.popActions.style.display = 'grid';
+      buttons.upgrade.style.display = 'none';
+      buttons.toggleGuardBar.style.display = 'none';
+      buttons.toggleGather.style.display = 'none';
+      hud.fields.quickGuardBar.style.display = 'none';
+      hud.fields.gatherDrawer.classList.remove('open');
+
+      buttons.attackMode.classList.add('full');
+      const availability = getAttackAvailability(state, inspectedCity);
+      setText(hud.fields.attackModeHint, availability.canAttack ? '⚔️ TẤN CÔNG NGAY' : '🔒 CHƯA THỂ ĐÁNH');
+      setText(hud.fields.attackSubHint, availability.canAttack ? 'Mở bảng điều quân' : availability.reason);
+      buttons.attackMode.disabled = !availability.canAttack;
     }
-    const defaultStatus = capitalSelected
-      ? 'Thủ đô được bảo hộ · Bấm Tấn công để xuất quân hoặc Vào thành để mở điền trang.'
-      : 'Đã chọn thành · Dùng các Tab bên dưới để Nâng cấp, Tấn công, Điều lính đồn canh hoặc Vào thành.';
-    setText(hud.fields.status, state.lastAction?.message || defaultStatus);
-    const canUpgrade = isOwned && source.level < MAX_CITY_LEVEL;
-    const goldCost = source ? getUpgradeCost(source.level) : 0;
-    const woodCost = source ? getUpgradeWoodCost(source.level) : 0;
-    setText(hud.fields.upgradeCost, source?.level >= MAX_CITY_LEVEL ? 'Cấp tối đa' : `${goldCost}V + ${woodCost}G`);
-    buttons.upgrade.disabled = !canUpgrade || state.gold < goldCost || state.wood < woodCost;
-    setText(hud.fields.farmRate, `${WORKER_CREW_SIZE} lính · +${getFarmWorkerOutput(source?.level || 1, source?.farmLevel || 0)}/s`);
-    const canWork = isOwned && source.units >= WORKER_CREW_SIZE;
-    buttons.wood.disabled = !canWork;
-    buttons.food.disabled = !canWork;
-    buttons.farm.disabled = !canWork;
   }
 
   function syncCityInterior() {
@@ -1870,7 +2089,7 @@ export function createMapRenderer(root, state, config, mode) {
     const fLvl = buildings[1].level;
     const pLvl = buildings[2].level;
 
-    setText(hud.fields.interiorName, `NỘI THÀNH ${city.name.toUpperCase()}`);
+    setText(hud.fields.interiorName, `THÀNH CHÍNH · ${city.name.toUpperCase()}`);
     setText(hud.fields.interiorStats, `Thành Cấp ${city.level} · ${Math.floor(city.units)} lính đồn trú · ${city.guardUnits || 0} lính canh ngoài`);
     setText(hud.fields.interiorGold, Math.floor(state.gold));
     setText(hud.fields.interiorWood, Math.floor(state.wood));
@@ -1879,7 +2098,6 @@ export function createMapRenderer(root, state, config, mode) {
     buttons.guardOut.disabled = !owned || city.units <= 0 || Boolean(state.winner);
     buttons.guardIn.disabled = !owned || (city.guardUnits || 0) <= 0 || Boolean(state.winner);
 
-    /* Cập nhật cảnh quan trực quan từng khu vực trong điền trang theo cấp độ */
     const totalDev = bLvl + fLvl + pLvl;
     setText(hud.fields.estateProsperity, totalDev >= 8 ? 'Đô Hội Trù Phú' : totalDev >= 4 ? 'Điền Trang Thịnh Vượng' : 'Khu Khai Khẩn Mới');
 
@@ -1919,6 +2137,7 @@ export function createMapRenderer(root, state, config, mode) {
     if (!city || city.owner !== PLAYER_FACTION || mode !== 'play') return false;
     interiorCityId = cityId;
     lastInteriorKey = '';
+    closeCityPopover();
     hud.fields.cityInterior.classList.add('show');
     syncCityInterior();
     return true;
@@ -1946,6 +2165,7 @@ export function createMapRenderer(root, state, config, mode) {
   function resize() {
     if (disposed) return;
     updateFrustum();
+    positionCityPopover();
   }
 
   function pickCity(clientX, clientY) {
@@ -1981,6 +2201,7 @@ export function createMapRenderer(root, state, config, mode) {
     cameraTarget.x += nextX;
     cameraTarget.z += nextZ;
     camera.lookAt(cameraTarget);
+    positionCityPopover();
   }
 
   function flingPan(velocityX, velocityY) {
@@ -2007,6 +2228,7 @@ export function createMapRenderer(root, state, config, mode) {
     panVelocityX *= damping;
     panVelocityZ *= damping;
     camera.lookAt(cameraTarget);
+    positionCityPopover();
   }
 
   function handleWheel(event) {
@@ -2022,6 +2244,7 @@ export function createMapRenderer(root, state, config, mode) {
     camera.left *= scale;
     camera.right *= scale;
     camera.updateProjectionMatrix();
+    positionCityPopover();
   }
   canvas.addEventListener('wheel', handleWheel, { passive: false });
 
@@ -2044,6 +2267,7 @@ export function createMapRenderer(root, state, config, mode) {
       ring.material.opacity = (1 - phase) * 0.3;
     }
     syncHud();
+    positionCityPopover();
     syncCityInterior();
     hud.victory.classList.toggle('show', Boolean(state.winner));
     canvasRenderer.render(scene, camera);
@@ -2067,5 +2291,26 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   updateFrustum();
-  return { canvas, buttons, render, resize, pickCity, screenToMap, panBy, flingPan, openDeployment, setDeploymentCount, closeDeployment, openCapitalConfirm, closeCapitalConfirm, openCityInterior, closeCityInterior, focusHome: focusHomeCity, destroy };
+  return {
+    canvas,
+    buttons,
+    render,
+    resize,
+    pickCity,
+    screenToMap,
+    panBy,
+    flingPan,
+    openCityPopover,
+    closeCityPopover,
+    getInspectedCityId: () => inspectedCityId,
+    openDeployment,
+    setDeploymentCount,
+    closeDeployment,
+    openCapitalConfirm,
+    closeCapitalConfirm,
+    openCityInterior,
+    closeCityInterior,
+    focusHome: focusHomeCity,
+    destroy
+  };
 }

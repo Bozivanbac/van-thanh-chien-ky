@@ -1666,7 +1666,6 @@ function addStyle(root) {
   root.appendChild(style);
   return style;
 }
-
 function createHud(root, mode) {
   const hud = document.createElement('div');
   hud.className = `vc-hud${mode === 'edit' ? ' vc-edit' : ''}`;
@@ -3012,75 +3011,6 @@ export function createMapRenderer(root, state, config, mode) {
     return state.scouts.some((s) => (s.targetId === cityId || s.toId === cityId) && (s.factionId || PLAYER_FACTION) === PLAYER_FACTION);
   }
 
-  function dispatchScoutToCity(targetId) {
-    if (mode !== 'play' || state.winner) return false;
-    const target = state.territories.find((c) => c.id === targetId);
-    if (!target || target.owner === PLAYER_FACTION) return false;
-
-    if (isCityBeingScouted(target.id)) return false;
-
-    if (state.gold < 15 || state.food < 20) {
-      state.lastAction = {
-        territoryId: target.id,
-        message: 'Không đủ 15 Vàng + 20 Thịt để cử trinh sát!'
-      };
-      lastHudKey = '';
-      syncHud();
-      return false;
-    }
-
-    const ownedCities = state.territories.filter((c) => c.owner === PLAYER_FACTION);
-    if (ownedCities.length === 0) return false;
-
-    let origin = ownedCities.find((c) => c.id === state.selectedSource) || ownedCities[0];
-    let bestDist = Math.hypot(target.x - origin.x, target.y - origin.y);
-    for (const c of ownedCities) {
-      const d = Math.hypot(target.x - c.x, target.y - c.y);
-      if (d < bestDist) {
-        bestDist = d;
-        origin = c;
-      }
-    }
-
-    state.gold -= 15;
-    state.food -= 20;
-    if (!Array.isArray(state.scouts)) state.scouts = [];
-    if (!state.scoutedCities) state.scoutedCities = {};
-
-    const travelTime = Math.max(1.8, Math.min(4.2, bestDist / 110));
-    const scoutId = `scout_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    state.scouts.push({
-      id: scoutId,
-      factionId: PLAYER_FACTION,
-      sourceId: origin.id,
-      targetId: target.id,
-      elapsed: 0,
-      duration: travelTime
-    });
-
-    soundEngine.playScoutGallop();
-    state.lastAction = {
-      territoryId: target.id,
-      message: `🐎 Trinh sát từ ${origin.name} đang phi ngựa tới do thám ${target.name}!`
-    };
-    lastModalKey = '';
-    lastHudKey = '';
-    syncCityModal();
-    syncHud();
-    return true;
-  }
-
-  buttons.scoutCity.addEventListener('click', () => {
-    setTimeout(() => {
-      if (modalCityId && !isCityBeingScouted(modalCityId) && !isCityIntelVisible(state.territories.find((c) => c.id === modalCityId))) {
-        dispatchScoutToCity(modalCityId);
-      } else {
-        lastModalKey = '';
-        syncCityModal();
-      }
-    }, 0);
-  });
-
   function syncCityModal() {
     if (!modalCityId) return;
     const city = state.territories.find((entry) => entry.id === modalCityId);
@@ -4208,6 +4138,14 @@ export function createMapRenderer(root, state, config, mode) {
     return { moveX, moveZ };
   }
 
+  function flingPan(vx, vy) {
+    const rect = canvas.getBoundingClientRect();
+    const worldPerPixelX = (camera.right - camera.left) / Math.max(1, rect.width);
+    const worldPerPixelZ = (camera.top - camera.bottom) / Math.max(1, rect.height);
+    panVelocityX = -vx * worldPerPixelX * 0.45;
+    panVelocityZ = -vy * worldPerPixelZ * 0.45;
+  }
+
   function zoomAroundClient(factor, clientX, clientY) {
     const before = screenToWorld(clientX, clientY);
     viewHeight = Math.max(MIN_VIEW_HEIGHT, Math.min(MAX_VIEW_HEIGHT, viewHeight * factor));
@@ -4608,22 +4546,34 @@ export function createMapRenderer(root, state, config, mode) {
     hud.root.remove();
     style.remove();
   }
-const safeButtons = new Proxy(buttons, {
-    get(target, prop) {
-      if (prop in target && target[prop] !== undefined) return target[prop];
-      const dummy = document.createElement('button');
-      target[prop] = dummy;
-      return dummy;
-    }
-  });
 
   return {
+    canvas,
     render,
     resize: updateFrustum,
     bindControls,
+    focusHome: focusHomeCity,
     focusHomeCity,
+    openCityModal,
+    closeCityModal,
+    openDeployment,
+    closeDeployment,
+    setDeploymentCount,
+    openCityInterior,
+    closeCityInterior,
+    openCapitalConfirm,
+    closeCapitalConfirm,
+    pickCity: pickTerritory,
+    screenToMap: (clientX, clientY) => {
+      const w = screenToWorld(clientX, clientY);
+      return w ? mapPosition(w) : null;
+    },
+    panBy: moveCameraByScreen,
+    flingPan,
+    zoomBy: applyZoomScale,
+    destroy: dispose,
     dispose,
     hud,
-    buttons: safeButtons
+    buttons
   };
 }

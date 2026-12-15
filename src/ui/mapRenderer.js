@@ -28,8 +28,8 @@ const GATHER_RADIUS_MAP_UNITS = 420;
 const MIN_GARRISON_KEEP = 15;
 
 /* ============================================================================
- * CƠ CHẾ CÂN BẰNG KINH TẾ & GIỚI HẠN TRẦN QUÂN SỐ / VÀNG MỖI THÀNH
- * ========================================================================== */
+- CƠ CHẾ CÂN BẰNG KINH TẾ & GIỚI HẠN TRẦN QUÂN SỐ / VÀNG MỖI THÀNH
+- ========================================================================== */
 function getCityTroopCap(city) {
   if (!city) return 120;
   const lvl = Math.max(1, Math.floor(city.level || 1));
@@ -93,8 +93,8 @@ const FACTION_TINT = {
 };
 
 /* ============================================================================
- * CÂN ĐỐI NÂNG CẤP TRỒNG TRỌT CẤP 1 -> CẤP 10 (GIẢM TỐI ĐA 50% THỜI GIAN)
- * ========================================================================== */
+- CÂN ĐỐI NÂNG CẤP TRỒNG TRỌT CẤP 1 -> CẤP 10 (GIẢM TỐI ĐA 50% THỜI GIAN)
+- ========================================================================== */
 const FARM_UPGRADE_TIERS = [
   { level: 1, gold: 45, wood: 20, timeReducePct: 5, yieldPct: 10 },
   { level: 2, gold: 85, wood: 40, timeReducePct: 10, yieldPct: 20 },
@@ -128,8 +128,8 @@ function getPastureBonusPercent(level) {
 }
 
 /* ============================================================================
- * EPIC BATTLE & FANFARE SOUND ENGINE (WEB AUDIO API SYNTHESIZER)
- * ========================================================================== */
+- EPIC BATTLE & FANFARE SOUND ENGINE (WEB AUDIO API SYNTHESIZER)
+- ========================================================================== */
 function createBattleSoundEngine() {
   let ctx = null;
   let noiseBuffer = null;
@@ -3314,7 +3314,7 @@ export function createMapRenderer(root, state, config, mode) {
         disposeObjectTree(visual.fortress, sharedFortMatSet);
         visual.fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats, fMats.flag);
         visual.fortress.position.y = -0.112;
-        groupAddFortress(visual.group, visual.fortress);
+        visual.group.add(visual.fortress);
         visual.fortressLevel = city.level;
       }
       const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
@@ -3349,10 +3349,6 @@ export function createMapRenderer(root, state, config, mode) {
         }
       }
     }
-  }
-
-  function groupAddFortress(group, fortress) {
-    group.add(fortress);
   }
 
   function createWorkerVisual(team) {
@@ -3443,6 +3439,10 @@ export function createMapRenderer(root, state, config, mode) {
       let visual = workerVisuals.get(team.id);
       if (visual && visual.userData.skinTier !== currentSkinTier) {
         scene.remove(visual);
+        if (visual.userData.label) {
+          visual.userData.label.texture.dispose();
+          visual.userData.label.sprite.material.dispose();
+        }
         workerVisuals.delete(team.id);
         visual = null;
       }
@@ -3476,7 +3476,7 @@ export function createMapRenderer(root, state, config, mode) {
       visual.rotation.y = isTravelling ? facingAngle : Math.PI / 2;
 
       if (!zoomedFar) {
-        animateWarriorPose(visual.userData.model, elapsed + team.id, isTravelling, team.status === 'working');
+        animateWarriorPose(visual.userData.model, elapsed + (Number(team.id) || 0), isTravelling, team.status === 'working');
       }
 
       if (visual.userData.label) {
@@ -3782,6 +3782,7 @@ export function createMapRenderer(root, state, config, mode) {
     for (const [effect, visual] of effectVisuals) {
       if (!active.has(effect)) {
         scene.remove(visual.group);
+        disposeObjectTree(visual.group);
         effectVisuals.delete(effect);
       }
     }
@@ -4097,82 +4098,253 @@ export function createMapRenderer(root, state, config, mode) {
     const responsiveViewHeight = aspect < 1 ? viewHeight * Math.min(1.45, 0.72 / Math.max(0.45, aspect)) : viewHeight;
     halfViewZ = responsiveViewHeight * 0.5;
     halfViewX = halfViewZ * aspect;
-    camera.top = halfViewZ;
-    camera.bottom = -halfViewZ;
     camera.left = -halfViewX;
     camera.right = halfViewX;
+    camera.top = halfViewZ;
+    camera.bottom = -halfViewZ;
     camera.updateProjectionMatrix();
     canvasRenderer.setSize(width, height, false);
   }
-  const resizeObserver = window.ResizeObserver ? new ResizeObserver(updateFrustum) : null;
-  resizeObserver?.observe(root);
-  window.addEventListener('resize', updateFrustum);
   updateFrustum();
+  focusHomeCity();
 
-  function raycastGround(clientX, clientY) {
+  function setPointer(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  function pickTerritory(clientX, clientY) {
+    setPointer(clientX, clientY);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(tileMeshes, false);
+    const found = hits.find((hit) => hit.object.userData.territoryId !== undefined);
+    if (found) return found.object.userData.territoryId;
+
+    const pt = groundPoint(clientX, clientY);
+    let closestId = null;
+    let minDist = 1.45;
+    for (const city of state.territories) {
+      const pos = worldPosition(city);
+      const d = Math.hypot(pos.x - pt.x, pos.z - pt.z);
+      if (d < minDist) {
+        minDist = d;
+        closestId = city.id;
+      }
+    }
+    return closestId;
+  }
+
+  function groundPoint(clientX, clientY) {
+    setPointer(clientX, clientY);
     raycaster.setFromCamera(pointer, camera);
     const point = new THREE.Vector3();
-    raycaster.ray.intersectPlane(groundPlane, point);
+    const hit = raycaster.ray.intersectPlane(groundPlane, point);
+    if (!hit) return { x: cameraTarget.x, z: cameraTarget.z };
     return point;
   }
 
-  function panByPixels(deltaX, deltaY) {
+  function panCameraByScreenDelta(deltaX, deltaY) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = (camera.right - camera.left) / Math.max(1, rect.width);
-    const scaleZ = (camera.top - camera.bottom) / Math.max(1, rect.height);
-    const moveX = Math.max(-4.5, Math.min(4.5, -deltaX * scaleX));
-    const moveZ = Math.max(-4.5, Math.min(4.5, -deltaY * scaleZ));
-    const nextX = Math.max(-42, Math.min(42, cameraTarget.x + moveX));
-    const nextZ = Math.max(-42, Math.min(42, cameraTarget.z + moveZ));
+    if (!rect.width || !rect.height) return;
+    const worldPerPixelX = (camera.right - camera.left) / rect.width;
+    const worldPerPixelZ = ((camera.top - camera.bottom) / rect.height) * 1.1;
+    const moveX = -deltaX * worldPerPixelX;
+    const moveZ = -deltaY * worldPerPixelZ;
+    const nextX = Math.max(-44, Math.min(44, cameraTarget.x + moveX));
+    const nextZ = Math.max(-44, Math.min(44, cameraTarget.z + moveZ));
     camera.position.x += nextX - cameraTarget.x;
     camera.position.z += nextZ - cameraTarget.z;
     cameraTarget.x = nextX;
     cameraTarget.z = nextZ;
+    camera.lookAt(cameraTarget);
+    panVelocityX = moveX * 60;
+    panVelocityZ = moveZ * 60;
   }
 
-  function pickTerritory(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(tileMeshes, false)[0];
-    if (hit) {
-      return state.territories.find((city) => city.id === hit.object.userData.territoryId) || null;
+  const pointers = new Map();
+  let gesture = null;
+  let lastMoveTime = 0;
+
+  function pinchDistance() {
+    const [first, second] = [...pointers.values()];
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  }
+
+  const handlePointerDown = (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    if (modalCityId || interiorCityId || activeDeployment || hud.scoreboard.classList.contains('show')) return;
+    canvas.focus?.();
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.setPointerCapture?.(event.pointerId);
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    lastMoveTime = performance.now();
+    if (pointers.size === 2) {
+      gesture = { type: 'pinch', distance: pinchDistance(), viewHeight };
+      return;
     }
-    const groundHit = raycastGround(clientX, clientY);
-    if (!groundHit) return null;
-    let nearestCity = null;
-    let nearestDist = 1.25;
-    for (const city of state.territories) {
-      const pos = worldPosition(city);
-      const dist = Math.hypot(pos.x - groundHit.x, pos.z - groundHit.z);
-      if (dist < nearestDist) {
-        nearestDist = dist;
-        nearestCity = city;
+    const cityId = pickTerritory(event.clientX, event.clientY);
+    gesture = {
+      type: mode === 'edit' && cityId ? 'city' : 'pan',
+      cityId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      moved: false
+    };
+  };
+
+  const handlePointerMove = (event) => {
+    if (!pointers.has(event.pointerId) || !gesture) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 2) {
+      if (gesture.type !== 'pinch') {
+        gesture = { type: 'pinch', distance: pinchDistance(), viewHeight };
+        return;
+      }
+      const nextDistance = pinchDistance();
+      if (nextDistance > 10 && gesture.distance > 10) {
+        viewHeight = Math.max(MIN_VIEW_HEIGHT, Math.min(MAX_VIEW_HEIGHT, gesture.viewHeight * (gesture.distance / nextDistance)));
+        updateFrustum();
+      }
+      return;
+    }
+    const totalMove = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+    if (totalMove > 7) gesture.moved = true;
+    if (!gesture.moved) return;
+    if (gesture.type === 'city' && mode === 'edit') {
+      const point = groundPoint(event.clientX, event.clientY);
+      const city = state.territories.find((entry) => entry.id === gesture.cityId);
+      if (city) {
+        const mapped = mapPosition(point);
+        city.x = Math.max(-1750, Math.min(1750, Math.round(mapped.x)));
+        city.y = Math.max(-1750, Math.min(1750, Math.round(mapped.y)));
+      }
+    } else {
+      panCameraByScreenDelta(event.clientX - gesture.lastX, event.clientY - gesture.lastY);
+      lastMoveTime = performance.now();
+    }
+    gesture.lastX = event.clientX;
+    gesture.lastY = event.clientY;
+  };
+
+  const handlePointerUp = (event) => {
+    const active = gesture;
+    pointers.delete(event.pointerId);
+    if (canvas.hasPointerCapture?.(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+    if (pointers.size === 1) {
+      const [remaining] = [...pointers.values()];
+      gesture = { type: 'pan', cityId: null, startX: remaining.x, startY: remaining.y, lastX: remaining.x, lastY: remaining.y, moved: true };
+      return;
+    }
+    if (pointers.size === 0) gesture = null;
+    if (!active || active.moved) {
+      if (performance.now() - lastMoveTime > 70) {
+        panVelocityX = 0;
+        panVelocityZ = 0;
+      }
+      return;
+    }
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    const tappedCity = active.cityId ?? pickTerritory(event.clientX, event.clientY);
+    if (tappedCity) {
+      if (mode === 'play') {
+        if (state.pendingSourceId) {
+          onSelectCity(tappedCity);
+          lastHudKey = '';
+          syncHud();
+        } else {
+          const cityObj = state.territories.find((c) => c.id === tappedCity);
+          if (cityObj && cityObj.owner === PLAYER_FACTION) {
+            state.selectedSource = cityObj.id;
+            lastHudKey = '';
+            syncHud();
+          }
+          openCityModal(tappedCity);
+        }
+      } else {
+        onSelectCity(tappedCity);
       }
     }
-    return nearestCity;
-  }
+  };
 
-  function groundPoint(clientX, clientY) {
-    return mapPosition(raycastGround(clientX, clientY));
-  }
+  const handleWheel = (event) => {
+    event.preventDefault();
+    panVelocityX = 0;
+    panVelocityZ = 0;
+    const delta = Math.sign(event.deltaY);
+    viewHeight = Math.max(MIN_VIEW_HEIGHT, Math.min(MAX_VIEW_HEIGHT, viewHeight * (delta > 0 ? 1.1 : 0.9)));
+    updateFrustum();
+  };
+
+  const keysPressed = new Set();
+  const handleKeyDown = (event) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Equal', 'Minus'].includes(event.code)) {
+      keysPressed.add(event.code);
+      if (event.code === 'Equal') applyZoomScale(0.88);
+      if (event.code === 'Minus') applyZoomScale(1.14);
+    } else if (event.code === 'Escape') {
+      if (activeDeployment) closeDeployment();
+      else if (modalCityId) closeCityModal();
+      else if (interiorCityId) closeCityInterior();
+      else if (hud.scoreboard.classList.contains('show')) hud.scoreboard.classList.remove('show');
+    }
+  };
+  const handleKeyUp = (event) => keysPressed.delete(event.code);
+
+  canvas.addEventListener('pointerdown', handlePointerDown);
+  window.addEventListener('pointermove', handlePointerMove);
+  window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', handlePointerUp);
+  canvas.addEventListener('wheel', handleWheel, { passive: false });
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('resize', updateFrustum);
 
   function renderFrame(deltaSeconds = 1 / 60) {
     if (disposed) return;
     elapsed += deltaSeconds;
+    hudAccum += deltaSeconds;
 
-    enforceBalancedEconomyAndCaps(deltaSeconds);
+    if (keysPressed.size > 0 && !modalCityId && !interiorCityId && !activeDeployment) {
+      const speed = viewHeight * 0.85 * deltaSeconds;
+      let moveX = 0;
+      let moveZ = 0;
+      if (keysPressed.has('ArrowLeft') || keysPressed.has('KeyA')) moveX -= speed;
+      if (keysPressed.has('ArrowRight') || keysPressed.has('KeyD')) moveX += speed;
+      if (keysPressed.has('ArrowUp') || keysPressed.has('KeyW')) moveZ -= speed;
+      if (keysPressed.has('ArrowDown') || keysPressed.has('KeyS')) moveZ += speed;
+      if (moveX !== 0 || moveZ !== 0) {
+        const nextX = Math.max(-44, Math.min(44, cameraTarget.x + moveX));
+        const nextZ = Math.max(-44, Math.min(44, cameraTarget.z + moveZ));
+        camera.position.x += nextX - cameraTarget.x;
+        camera.position.z += nextZ - cameraTarget.z;
+        cameraTarget.x = nextX;
+        cameraTarget.z = nextZ;
+        camera.lookAt(cameraTarget);
+      }
+    }
 
-    if (Math.abs(panVelocityX) > 1 || Math.abs(panVelocityZ) > 1) {
-      panByPixels(panVelocityX * deltaSeconds, panVelocityZ * deltaSeconds);
-      const damping = Math.exp(-8.5 * deltaSeconds);
+    if (Math.abs(panVelocityX) > 0.02 || Math.abs(panVelocityZ) > 0.02) {
+      const nextX = Math.max(-44, Math.min(44, cameraTarget.x + panVelocityX * deltaSeconds));
+      const nextZ = Math.max(-44, Math.min(44, cameraTarget.z + panVelocityZ * deltaSeconds));
+      camera.position.x += nextX - cameraTarget.x;
+      camera.position.z += nextZ - cameraTarget.z;
+      cameraTarget.x = nextX;
+      cameraTarget.z = nextZ;
+      camera.lookAt(cameraTarget);
+      const damping = Math.exp(-9 * deltaSeconds);
       panVelocityX *= damping;
       panVelocityZ *= damping;
     }
+
+    enforceBalancedEconomyAndCaps(deltaSeconds);
+
     refreshMapOverlaysForEdit();
     syncCityVisuals();
     syncWorkerVisuals();
@@ -4181,109 +4353,181 @@ export function createMapRenderer(root, state, config, mode) {
     syncNatureAnimations();
     syncAtmosphericEffects(deltaSeconds);
     syncImpactEffects();
-    hudAccum += deltaSeconds;
-    if (hudAccum >= 0.14) {
+
+    if (hudAccum >= 0.08) {
       hudAccum = 0;
       syncHud();
-      syncCityModal();
-      syncCityInterior();
+      if (modalCityId) syncCityModal();
+      if (interiorCityId) syncCityInterior();
     }
+
     canvasRenderer.render(scene, camera);
   }
 
-  let externalLoopActive = false;
   let rafId = null;
   let lastFrameTime = performance.now();
   function internalRenderLoop(now) {
-    if (disposed || externalLoopActive) return;
-    const delta = (now - lastFrameTime) / 1000;
+    if (disposed) return;
+    const deltaSeconds = Math.min(0.1, Math.max(0.001, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
-    renderFrame(delta);
-    rafId = requestAnimationFrame(internalRenderLoop);
-  }
-  rafId = requestAnimationFrame(internalRenderLoop);
-
-  function renderEntry(deltaSeconds = 1 / 60) {
-    if (!externalLoopActive) {
-      externalLoopActive = true;
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-    }
     renderFrame(deltaSeconds);
+    rafId = window.requestAnimationFrame(internalRenderLoop);
   }
+  rafId = window.requestAnimationFrame(internalRenderLoop);
 
-  const rendererApi = {
-    canvas,
-    hud,
+  let onSelectCity = () => {};
+  let onOpenAttack = null;
+  let onConfirmAttack = null;
+
+  buttons.modalEnterCity.addEventListener('click', () => {
+    if (modalCityId) openCityInterior(modalCityId);
+  });
+
+  buttons.attackMode.addEventListener('click', () => {
+    if (!modalCityId) return;
+    const targetId = modalCityId;
+    const target = state.territories.find((entry) => entry.id === targetId);
+    if (!target) return;
+
+    if (target.owner === PLAYER_FACTION) {
+      closeCityModal();
+      onSelectCity(targetId);
+      lastHudKey = '';
+      syncHud();
+    } else if (typeof onOpenAttack === 'function') {
+      const order = onOpenAttack(targetId);
+      if (order) {
+        openDeployment(order);
+      } else {
+        closeCityModal();
+        onSelectCity(targetId);
+        lastHudKey = '';
+        syncHud();
+      }
+    } else {
+      closeCityModal();
+      onSelectCity(targetId);
+      lastHudKey = '';
+      syncHud();
+    }
+  });
+
+  buttons.enterCity.addEventListener('click', () => openCityInterior(state.selectedSource));
+  buttons.cityBack.addEventListener('click', closeCityInterior);
+
+  buttons.troopSlider.addEventListener('input', (event) => setDeploymentCount(event.target.value));
+  buttons.troopMinus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) - 1));
+  buttons.troopPlus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) + 1));
+  buttons.troopRecommended.addEventListener('click', () => {
+    if (!activeDeployment) return;
+    const target = state.territories.find((city) => city.id === activeDeployment.targetId);
+    const revealed = isCityIntelVisible(target);
+    setDeploymentCount(revealed ? activeDeployment.recommendedTroops : Math.max(1, Math.floor(activeDeployment.maxTroops * 0.5)));
+  });
+  buttons.deployCancel.addEventListener('click', closeDeployment);
+  buttons.deployClose.addEventListener('click', closeDeployment);
+  buttons.deployConfirm.addEventListener('click', () => {
+    if (!activeDeployment || !onConfirmAttack) return;
+    const order = activeDeployment;
+    const troops = Number(buttons.troopSlider.value);
+    closeDeployment();
+    onConfirmAttack(order.sourceId, order.targetId, troops);
+  });
+  buttons.abandonCapital.addEventListener('click', openCapitalConfirm);
+  buttons.capitalCancel.addEventListener('click', closeCapitalConfirm);
+
+  return {
     buttons,
-    render: renderEntry,
-    update: renderEntry,
-    tick: renderEntry,
-    step: renderEntry,
-    pickCity: pickTerritory,
-    pickTerritory,
-    getTerritoryAt: pickTerritory,
-    getCityAt: pickTerritory,
-    panBy: panByPixels,
-    panByPixels,
-    pan: panByPixels,
-    flingPan(vx, vz) {
-      panVelocityX = vx;
-      panVelocityZ = vz;
+    setSelectHandler(handler) { onSelectCity = handler; },
+    setAttackHandlers({ onOpen, onConfirm }) {
+      onOpenAttack = onOpen;
+      onConfirmAttack = onConfirm;
     },
-    setPanVelocity(vx, vz) {
-      panVelocityX = vx;
-      panVelocityZ = vz;
-    },
-    stopPan() {
-      panVelocityX = 0;
-      panVelocityZ = 0;
-    },
-    screenToWorld: groundPoint,
-    groundPoint,
-    getWorldPoint: groundPoint,
-    worldToMap: mapPosition,
-    mapPosition,
-    focusHome: focusHomeCity,
-    focusHomeCity,
-    centerOnHome: focusHomeCity,
-    zoomBy(scaleDelta) {
-      applyZoomScale(scaleDelta);
-    },
-    zoom(scaleDelta) {
-      applyZoomScale(scaleDelta);
-    },
+    getModalCityId() { return modalCityId; },
+    getInteriorCityId() { return interiorCityId; },
     openCityModal,
     closeCityModal,
-    gatherNearbyTroops,
-    openDeployment,
-    closeDeployment,
-    setDeploymentCount,
-    getActiveDeployment() {
-      return activeDeployment;
-    },
-    openCapitalConfirm,
-    closeCapitalConfirm,
     openCityInterior,
     closeCityInterior,
-    getInteriorCityId() {
-      return interiorCityId;
-    },
+    openDeployment,
+    closeDeployment,
+    openCapitalConfirm,
+    closeCapitalConfirm,
     showVictory,
+    focusHomeCity,
+    render: renderFrame,
     destroy() {
       disposed = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (battleToastTimer) clearTimeout(battleToastTimer);
       root.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
-      resizeObserver?.disconnect();
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      canvas.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('resize', updateFrustum);
-      contactShadow.texture.dispose();
+      for (const visual of cityVisuals.values()) {
+        visual.label.texture.dispose();
+        visual.label.sprite.material.dispose();
+        disposeObjectTree(visual.group, sharedFortMatSet);
+      }
+      for (const visual of workerVisuals.values()) {
+        if (visual.userData.label) {
+          visual.userData.label.texture.dispose();
+          visual.userData.label.sprite.material.dispose();
+        }
+        disposeObjectTree(visual);
+      }
+      for (const visual of marchVisuals.values()) {
+        if (visual.userData.label) {
+          visual.userData.label.texture.dispose();
+          visual.userData.label.sprite.material.dispose();
+        }
+        disposeObjectTree(visual);
+      }
+      for (const visual of scoutVisuals.values()) {
+        if (visual.userData.label) {
+          visual.userData.label.texture.dispose();
+          visual.userData.label.sprite.material.dispose();
+        }
+        disposeObjectTree(visual);
+      }
+      for (const visual of effectVisuals.values()) {
+        disposeObjectTree(visual.group);
+      }
+      for (const group of siteVisuals.values()) disposeObjectTree(group);
+      disposeTerritoryRegions(scene, territoryRegions);
+      scene.remove(routeVisual);
+      routeVisual.geometry.dispose();
+      routeVisual.material.dispose();
+      for (const puff of smokePool) {
+        puff.material.dispose();
+      }
+      for (const mat of Object.values(materials)) mat.dispose();
+      for (const mat of Object.values(sharedFortMats)) mat.dispose();
+      for (const entry of factionMatPool.values()) {
+        entry.flag.dispose();
+        entry.body.dispose();
+        entry.helmet.dispose();
+      }
+      for (const tierSet of Object.values(sharedSkinMats)) {
+        tierSet.armorMat?.dispose();
+        tierSet.weaponMat?.dispose();
+        tierSet.shieldMat?.dispose();
+        tierSet.capeMat?.dispose();
+        tierSet.crestMat?.dispose();
+      }
+      for (const geo of Object.values(unitGeo)) geo.dispose();
+      particleTex.dispose();
+      smokeMat.dispose();
       contactShadow.geometry.dispose();
       contactShadow.material.dispose();
-      groundBlendMaterial.map?.dispose();
+      contactShadow.texture.dispose();
+      groundBlendMaterial.map.dispose();
       groundBlendMaterial.dispose();
       groundBlendGeo.dispose();
       tileGeo.dispose();
@@ -4293,50 +4537,17 @@ export function createMapRenderer(root, state, config, mode) {
       guardRingGeo.dispose();
       guardRingMat.dispose();
       selectRingGeo.dispose();
-      particleTex.dispose();
-      Object.values(unitGeo).forEach((g) => g.dispose());
-      Object.values(sharedSkinMats).forEach((set) => {
-        Object.values(set).forEach((m) => m?.dispose());
-      });
-      for (const fMats of factionMatPool.values()) {
-        fMats.flag.dispose();
-        fMats.body.dispose();
-        fMats.helmet.dispose();
-      }
-      for (const visual of cityVisuals.values()) {
-        visual.label.texture.dispose();
-        visual.label.sprite.material.dispose();
-      }
-      disposeObjectTree(scene, sharedFortMatSet);
-      sharedFortMatSet.forEach((mat) => mat.dispose());
       fallbackTerrain.dispose();
+      if (grassMaterial.map && grassMaterial.map !== fallbackTerrain) grassMaterial.map.dispose();
+      grassMaterial.dispose();
+      beachMaterial.dispose();
+      oceanMaterial.dispose();
+      lakeSand.dispose();
+      lakeWater.dispose();
       canvasRenderer.dispose();
-      canvas.remove();
       hud.root.remove();
+      canvas.remove();
       style.remove();
     }
   };
-
-  return new Proxy(rendererApi, {
-    get(target, prop, receiver) {
-      if (prop in target) return Reflect.get(target, prop, receiver);
-      if (typeof prop === 'string') {
-        const lower = prop.toLowerCase();
-        if (lower.includes('render') || lower.includes('update') || lower.includes('draw')) return renderEntry;
-        if (lower.includes('pick') || lower.includes('hit')) return pickTerritory;
-        if (lower.includes('fling') || lower.includes('velocity')) return target.flingPan;
-        if (lower.includes('pan') || lower.includes('drag') || lower.includes('move')) return panByPixels;
-        if (lower.includes('zoom')) return target.zoomBy;
-        if (lower.includes('home') || lower.includes('focus')) return focusHomeCity;
-        if (lower.includes('world') || lower.includes('ground') || lower.includes('point')) return groundPoint;
-        if (lower.includes('modal')) return openCityModal;
-        if (lower.includes('interior')) return openCityInterior;
-        if (lower.includes('deploy')) return openDeployment;
-        if (lower.includes('victory')) return showVictory;
-        if (lower.includes('destroy') || lower.includes('dispose')) return target.destroy;
-        return () => null;
-      }
-      return undefined;
-    }
-  });
 }

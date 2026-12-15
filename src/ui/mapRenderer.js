@@ -53,7 +53,7 @@ function createBattleSoundEngine() {
       ctx.resume().catch(() => {});
     }
     if (!noiseBuffer && ctx) {
-      const length = ctx.sampleRate * 1.5;
+      const length = Math.floor(ctx.sampleRate * 1.2);
       noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < length; i += 1) {
@@ -86,28 +86,26 @@ function createBattleSoundEngine() {
     const audio = ensureContext();
     if (!audio || !noiseBuffer) return;
 
-    // Metallic ring partials
-    const freqs = [1480, 2340, 3560, 4890];
+    const freqs = [1480, 2340, 3560];
     freqs.forEach((f, idx) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
       const detune = (Math.random() - 0.5) * 90;
       osc.frequency.setValueAtTime(f + detune, time);
-      osc.frequency.exponentialRampToValueAtTime((f + detune) * 0.88, time + 0.28);
+      osc.frequency.exponentialRampToValueAtTime((f + detune) * 0.88, time + 0.26);
 
       const peak = (0.11 / (idx + 1)) * intensity;
       gain.gain.setValueAtTime(0.001, time);
       gain.gain.linearRampToValueAtTime(peak, time + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.26);
 
       osc.connect(gain);
       gain.connect(audio.destination);
       osc.start(time);
-      osc.stop(time + 0.3);
+      osc.stop(time + 0.28);
     });
 
-    // Blade scrape noise burst
     const src = audio.createBufferSource();
     src.buffer = noiseBuffer;
     const filter = audio.createBiquadFilter();
@@ -138,7 +136,7 @@ function createBattleSoundEngine() {
     osc2.type = 'sawtooth';
     osc1.frequency.setValueAtTime(baseFreq * 0.94, time);
     osc1.frequency.linearRampToValueAtTime(baseFreq, time + 0.12);
-    osc2.frequency.setValueAtTime(baseFreq * 1.498, time); // Fifth harmony
+    osc2.frequency.setValueAtTime(baseFreq * 1.498, time);
 
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(420, time);
@@ -165,7 +163,6 @@ function createBattleSoundEngine() {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
-    // Heavy war drums + triple steel clash + battle roar rumble
     playWarDrum(now, 88, 0.42, 0.45);
     playWarDrum(now + 0.14, 76, 0.45, 0.48);
     playSteelClash(now + 0.03, 1.15);
@@ -180,7 +177,7 @@ function createBattleSoundEngine() {
     const now = audio.currentTime;
     playWarDrum(now, 92, 0.3, 0.35);
     playWarDrum(now + 0.16, 110, 0.32, 0.38);
-    playWarHorn(now + 0.04, 130.81, 0.62, 0.2); // C3 horn
+    playWarHorn(now + 0.04, 130.81, 0.62, 0.2);
   }
 
   function playScoutGallop() {
@@ -196,7 +193,6 @@ function createBattleSoundEngine() {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
-    // Triumphant brass fanfare: C4 - E4 - G4 - C5
     const notes = [
       { freq: 261.63, t: 0, dur: 0.22, vol: 0.22 },
       { freq: 329.63, t: 0.16, dur: 0.22, vol: 0.23 },
@@ -240,7 +236,6 @@ function createBattleSoundEngine() {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
-    // Somber descending horn: Eb3 -> D3 -> C3
     playWarDrum(now, 74, 0.55, 0.45);
     playWarDrum(now + 0.42, 62, 0.75, 0.48);
     playWarHorn(now, 155.56, 0.42, 0.21);
@@ -327,24 +322,25 @@ function getBarracksSkinInfo(level) {
   };
 }
 
+/* Optimized CSS: removed expensive backdrop-filter blur over WebGL canvas for 60 FPS */
 const HUD_CSS = `
   .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:660px;margin:0 auto}
   .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;min-height:36px}
-  .vc-title{flex:1;margin:0;text-align:left;padding-left:4px;font-size:clamp(14px,2.8vw,22px);line-height:1.1;letter-spacing:.6px;font-weight:900;color:#f4e3b2;text-shadow:0 2px 10px #111a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-title{flex:1;margin:0;text-align:left;padding-left:4px;font-size:clamp(14px,2.8vw,22px);line-height:1.1;letter-spacing:.6px;font-weight:900;color:#f4e3b2;text-shadow:0 2px 8px #0d151d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .vc-head-controls{display:flex;align-items:center;gap:5px;flex-shrink:0}
   .vc-mini-ctrl{height:34px;min-width:34px;padding:0 10px;border:1px solid #9bc8f4;border-radius:10px;background:linear-gradient(145deg,#367bb3,#225d8e);color:#f1f7ff;font:900 12px system-ui,sans-serif;letter-spacing:.2px;pointer-events:auto;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 0 rgba(9,20,29,.35);display:inline-flex;align-items:center;justify-content:center;gap:4px}
   .vc-mini-ctrl.zoom{padding:0;width:34px;font-size:17px;border-color:rgba(213,190,132,.55);background:linear-gradient(145deg,#253b4a,#182934)}
   .vc-mini-ctrl:active{transform:translateY(2px);filter:brightness(1.15)}
 
-  .vc-card{background:linear-gradient(135deg,rgba(21,34,46,.93),rgba(27,43,55,.91));border:1px solid rgba(213,190,132,.34);border-radius:14px;box-shadow:0 8px 20px rgba(5,14,22,.3);backdrop-filter:blur(6px)}
+  .vc-card{background:linear-gradient(135deg,rgba(19,32,43,.95),rgba(25,40,52,.94));border:1px solid rgba(213,190,132,.38);border-radius:14px;box-shadow:0 6px 16px rgba(5,14,22,.32)}
   .vc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px}
-  .vc-stat{min-height:38px;border:0;border-radius:9px;background:rgba(255,255,255,.05);display:flex;flex-direction:column;justify-content:center;align-items:center;color:inherit;font:inherit;padding:2px}
+  .vc-stat{min-height:38px;border:0;border-radius:9px;background:rgba(255,255,255,.06);display:flex;flex-direction:column;justify-content:center;align-items:center;color:inherit;font:inherit;padding:2px}
   .vc-score-button{pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-score-button:active{filter:brightness(1.25)}
   .vc-stat b{font-size:clamp(14px,2.5vw,19px);line-height:1.05;color:#fff5dc}
   .vc-stat span{font-size:9px;letter-spacing:.5px;color:#aebdbe;text-transform:uppercase;font-weight:750;margin-top:1px}
   .vc-resources{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px;padding:3px}
-  .vc-resource{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:8px;background:rgba(255,255,255,.05);min-height:26px;font-size:12.5px;font-weight:850;color:#fff3d3}
+  .vc-resource{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:8px;background:rgba(255,255,255,.06);min-height:26px;font-size:12.5px;font-weight:850;color:#fff3d3}
   .vc-resource em{font-style:normal;font-size:13px}
   .vc-map-legend{display:flex;justify-content:flex-end;gap:8px;margin:3px 4px 0;color:#e2e9db;font-size:10px;font-weight:750;text-shadow:0 1px 4px #101820}
   .vc-map-legend span{display:inline-flex;align-items:center;gap:3px}.vc-map-legend b{display:inline-flex;width:13px;height:13px;align-items:center;justify-content:center;border-radius:50%;font-size:8.5px;color:#fff}
@@ -382,9 +378,9 @@ const HUD_CSS = `
   .vc-edit .vc-bottom-row,.vc-edit .vc-capital-action{display:none}.vc-edit .vc-editnote{display:flex}
 
   /* BATTLE OUTCOME BANNER MODAL */
-  .vc-battle-result{position:absolute;inset:0;z-index:11;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,10,16,.58);backdrop-filter:blur(3px);pointer-events:auto}
+  .vc-battle-result{position:absolute;inset:0;z-index:11;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,10,16,.66);pointer-events:auto}
   .vc-battle-result.show{display:flex}
-  .vc-br-card{width:92%;max-width:410px;padding:20px 16px;border-radius:20px;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.72);animation:vcPopIn .18s ease-out}
+  .vc-br-card{width:92%;max-width:410px;padding:20px 16px;border-radius:20px;text-align:center;box-shadow:0 20px 52px rgba(0,0,0,.72);animation:vcPopIn .16s ease-out}
   .vc-br-card.win{background:linear-gradient(155deg,#1d463a,#112822);border:2px solid #7ce7b6}
   .vc-br-card.lose{background:linear-gradient(155deg,#4a2024,#261114);border:2px solid #f28b82}
   .vc-br-icon{font-size:40px;line-height:1;margin-bottom:6px}
@@ -396,11 +392,11 @@ const HUD_CSS = `
   .vc-br-btn{min-width:140px;min-height:42px;padding:0 18px;border-radius:11px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff;font:900 13px system-ui,sans-serif;cursor:pointer;pointer-events:auto;touch-action:manipulation}
   .vc-br-btn:active{transform:translateY(2px);filter:brightness(1.15)}
 
-  .vc-city-modal{position:absolute;inset:0;z-index:7;display:none;align-items:flex-end;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(5,12,18,.52);backdrop-filter:blur(2px);pointer-events:auto}
+  .vc-city-modal{position:absolute;inset:0;z-index:7;display:none;align-items:flex-end;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(5,12,18,.6);pointer-events:auto}
   @media(min-height:740px){.vc-city-modal{align-items:center}}
   .vc-city-modal.show{display:flex}
-  .vc-ml-card{width:100%;max-width:450px;max-height:86vh;overflow-y:auto;padding:14px;border-radius:20px;background:linear-gradient(155deg,#1d313e,#12222c);border:1.5px solid rgba(226,199,133,.72);box-shadow:0 22px 60px rgba(0,0,0,.65);color:#f5f0e1;pointer-events:auto;animation:vcPopIn .16s ease-out}
-  @keyframes vcPopIn{from{transform:scale(.95) translateY(8px);opacity:.6}to{transform:scale(1) translateY(0);opacity:1}}
+  .vc-ml-card{width:100%;max-width:450px;max-height:86vh;overflow-y:auto;padding:14px;border-radius:20px;background:linear-gradient(155deg,#1d313e,#12222c);border:1.5px solid rgba(226,199,133,.72);box-shadow:0 18px 48px rgba(0,0,0,.65);color:#f5f0e1;pointer-events:auto;animation:vcPopIn .14s ease-out}
+  @keyframes vcPopIn{from{transform:scale(.96) translateY(6px);opacity:.7}to{transform:scale(1) translateY(0);opacity:1}}
   .vc-ml-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.1)}
   .vc-ml-badge{display:inline-block;padding:2px 8px;border-radius:7px;font-size:10.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
   .vc-ml-title{margin:0;font-size:19px;font-weight:950;color:#fae5b4;line-height:1.15}
@@ -414,11 +410,11 @@ const HUD_CSS = `
   .vc-ml-stat-box.fog b{color:#a7b8c2;letter-spacing:1px}
   .vc-ml-stat-box.fog small{color:#94a7b2}
 
-  .vc-ml-intel-banner{display:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:9px;border-radius:11px;background:rgba(24,44,62,.75);border:1px dashed rgba(154,199,235,.45);font-size:11.5px;color:#cfe3f5}
+  .vc-ml-intel-banner{display:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:9px;border-radius:11px;background:rgba(24,44,62,.82);border:1px dashed rgba(154,199,235,.45);font-size:11.5px;color:#cfe3f5}
   .vc-ml-intel-banner.visible{display:flex}
-  .vc-ml-intel-banner.revealed{border-style:solid;border-color:rgba(116,227,178,.55);background:rgba(23,62,53,.65);color:#bdf5dc}
+  .vc-ml-intel-banner.revealed{border-style:solid;border-color:rgba(116,227,178,.55);background:rgba(23,62,53,.72);color:#bdf5dc}
 
-  .vc-ml-guard-box{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:9px;border-radius:12px;background:rgba(36,68,92,.45);border:1px solid rgba(140,198,242,.35)}
+  .vc-ml-guard-box{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:9px;border-radius:12px;background:rgba(36,68,92,.52);border:1px solid rgba(140,198,242,.35)}
   .vc-ml-guard-box b{display:block;font-size:12px;color:#e3f3ff}
   .vc-ml-guard-box small{display:block;font-size:10.5px;color:#b2cfe4;margin-top:1px}
   .vc-ml-guard-btns{display:flex;gap:5px;flex-shrink:0}
@@ -442,10 +438,10 @@ const HUD_CSS = `
   .vc-city-back{min-height:42px;border:1px solid #b9d49a;border-radius:12px;background:#365846;color:#f7ffeb;font-size:12px;font-weight:900;pointer-events:auto;cursor:pointer;touch-action:manipulation}
   .vc-interior-title{text-align:center}.vc-interior-title b{display:block;font-size:clamp(17px,3.2vw,24px);color:#f6dfac}.vc-interior-title span{font-size:11.5px;color:#d0ddc6}
   .vc-interior-resources{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .vc-interior-resources span{display:flex;justify-content:center;gap:5px;padding:6px;border-radius:10px;background:rgba(8,20,18,.45);font-size:14px;font-weight:900}
+  .vc-interior-resources span{display:flex;justify-content:center;gap:5px;padding:6px;border-radius:10px;background:rgba(8,20,18,.5);font-size:14px;font-weight:900}
 
-  .vc-estate-scene{position:relative;max-width:880px;width:100%;margin:0 auto;border:2px solid rgba(224,204,148,.65);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#8bb896 0%,#77a662 28%,#5c8a47 68%,#467038 100%);box-shadow:0 12px 28px rgba(5,14,12,.45)}
-  .vc-estate-banner{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(15,28,21,.76);border-bottom:1px solid rgba(224,204,148,.35);font-size:11.5px;font-weight:850;color:#f3e4bc}
+  .vc-estate-scene{position:relative;max-width:880px;width:100%;margin:0 auto;border:2px solid rgba(224,204,148,.65);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#8bb896 0%,#77a662 28%,#5c8a47 68%,#467038 100%);box-shadow:0 10px 24px rgba(5,14,12,.45)}
+  .vc-estate-banner{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(15,28,21,.82);border-bottom:1px solid rgba(224,204,148,.35);font-size:11.5px;font-weight:850;color:#f3e4bc}
   .vc-estate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
   @media(min-width:680px){.vc-estate-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
@@ -458,22 +454,22 @@ const HUD_CSS = `
   .vc-zone-card.barracks.skin-t4{background:linear-gradient(160deg,#d97706 0%,#b45309 55%,#78350f 100%);border-color:#fde047}
   .vc-zone-card.expedition{background:linear-gradient(160deg,#4c7a74 0%,#335857 58%,#223c3f 100%)}
 
-  .vc-zone-badge{align-self:flex-start;padding:2px 7px;border-radius:7px;background:rgba(14,24,18,.72);color:#ffe8ad;font-size:10px;font-weight:850;letter-spacing:.2px}
+  .vc-zone-badge{align-self:flex-start;padding:2px 7px;border-radius:7px;background:rgba(14,24,18,.78);color:#ffe8ad;font-size:10px;font-weight:850;letter-spacing:.2px}
   .vc-zone-visual{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:4px 0;text-align:center}
-  .vc-zone-emojis{font-size:23px;line-height:1.2;letter-spacing:2px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+  .vc-zone-emojis{font-size:23px;line-height:1.2;letter-spacing:2px}
   .vc-zone-rows{font-size:11.5px;letter-spacing:1px;opacity:.92;margin-top:2px}
-  .vc-zone-footer{background:rgba(12,22,16,.68);border-radius:9px;padding:5px 6px;text-align:center}
+  .vc-zone-footer{background:rgba(12,22,16,.75);border-radius:9px;padding:5px 6px;text-align:center}
   .vc-zone-footer b{display:block;font-size:11.5px;color:#fff4d2}
   .vc-zone-footer small{display:block;font-size:10px;color:#cfe0c8;margin-top:1px}
 
   .vc-city-buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:880px;width:100%;margin:0 auto}
-  .vc-building-card{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 6px;border:1px solid rgba(225,211,165,.35);border-radius:13px;background:rgba(13,26,28,.7);text-align:center}
+  .vc-building-card{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 6px;border:1px solid rgba(225,211,165,.35);border-radius:13px;background:rgba(13,26,28,.8);text-align:center}
   .vc-building-card .icon{font-size:20px}.vc-building-card b{font-size:11.5px;line-height:1.15}.vc-building-card small{min-height:24px;color:#c7d3c4;font-size:10px;line-height:1.2}
   .vc-building-bonus{display:inline-block;padding:2px 6px;border-radius:6px;background:rgba(131,224,190,.18);border:1px solid rgba(131,224,190,.45);color:#98f5ce;font-size:10px;font-weight:850}
   .vc-building-upgrade{width:100%;min-height:42px;border:1px solid #b6d68f;border-radius:10px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:10.5px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}
   .vc-building-upgrade:disabled{opacity:.45;filter:saturate(.55)}
 
-  .vc-supply-panel{padding:10px 12px;border:1px solid rgba(225,211,165,.38);border-radius:14px;background:rgba(13,26,28,.72);max-width:880px;width:100%;margin:0 auto}
+  .vc-supply-panel{padding:10px 12px;border:1px solid rgba(225,211,165,.38);border-radius:14px;background:rgba(13,26,28,.82);max-width:880px;width:100%;margin:0 auto}
   .vc-supply-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
   .vc-supply-head b{font-size:12.5px;color:#f4e2b6}
   .vc-supply-head span{font-size:10.5px;font-weight:800;color:#98e3c1;background:rgba(39,139,107,.25);padding:2px 8px;border-radius:7px;border:1px solid rgba(131,224,190,.35)}
@@ -487,38 +483,38 @@ const HUD_CSS = `
   .vc-action:active{transform:translateY(2px);filter:brightness(1.15)}
   .vc-action:disabled{opacity:.44;filter:saturate(.55);cursor:default}
 
-  .vc-guard-panel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid rgba(225,211,165,.35);border-radius:14px;background:rgba(13,26,28,.7);max-width:880px;width:100%;margin:0 auto}
+  .vc-guard-panel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid rgba(225,211,165,.35);border-radius:14px;background:rgba(13,26,28,.8);max-width:880px;width:100%;margin:0 auto}
   .vc-guard-title{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px}.vc-guard-title b{font-size:13px;color:#f2dfb3}.vc-guard-title small{font-size:11px;color:#c7d3c4}
   .vc-guard-actions{display:flex;gap:6px}.vc-guard-actions button{padding:6px 10px;min-height:40px;border:1px solid #b6d68f;border-radius:10px;background:linear-gradient(145deg,#547c43,#3b5c34);color:#f5ffe9;font-size:11px;font-weight:900;line-height:1.2;pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-guard-actions button:disabled{opacity:.45}
   .vc-interior-status{min-height:18px;max-width:880px;width:100%;margin:0 auto;color:#e6e3d5;font-size:12px;line-height:1.35;text-align:center}
 
-  .vc-victory{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,17,22,.62);pointer-events:auto}
+  .vc-victory{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,17,22,.68);pointer-events:auto}
   .vc-victory.show{display:flex}
   .vc-victorycard{width:84%;max-width:460px;padding:24px 18px;text-align:center;border-radius:22px;background:linear-gradient(145deg,#273e47,#182c35);border:1px solid #d8be7b;box-shadow:0 18px 60px #081216}
   .vc-victorycard b{display:block;font-size:24px;color:#f3dfa7;margin-bottom:6px}
   .vc-victorycard span{font-size:15px;color:#d3e0d5}
-  .vc-scoreboard{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(6,14,20,.72);pointer-events:auto}
+  .vc-scoreboard{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(6,14,20,.76);pointer-events:auto}
   .vc-scoreboard.show{display:flex}
   .vc-scorecard{width:88%;max-width:500px;max-height:78%;overflow:auto;padding:16px;border-radius:20px;background:linear-gradient(145deg,#263f4a,#162c37);border:1px solid rgba(217,195,137,.75);box-shadow:0 20px 60px rgba(0,0,0,.5)}
   .vc-scorehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:#f1dfaf;font-size:18px;font-weight:900}
   .vc-scoreclose{min-width:76px;min-height:38px;border-radius:10px;border:1px solid #78939a;background:#344d58;color:white;font-size:13px;font-weight:800;pointer-events:auto;touch-action:manipulation}
   .vc-score-row{display:grid;grid-template-columns:12px 1fr auto auto;align-items:center;gap:8px;padding:9px 5px;border-bottom:1px solid rgba(255,255,255,.09);font-size:13px}
   .vc-score-dot{width:11px;height:11px;border-radius:50%}.vc-score-name{font-weight:800}.vc-score-cities{color:#b7c7c6;font-size:11.5px}.vc-score-vp{font-weight:900;color:#ffe39e}
-  .vc-deployment{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(5,12,18,.76);backdrop-filter:blur(5px);pointer-events:auto}
+  .vc-deployment{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(5,12,18,.8);pointer-events:auto}
   .vc-deployment.show{display:flex}
   .vc-deploy-card{width:94%;max-width:480px;padding:16px;border:1px solid rgba(222,196,132,.78);border-radius:20px;background:linear-gradient(150deg,#263f49,#142832);box-shadow:0 20px 70px rgba(0,0,0,.6)}
   .vc-deploy-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
   .vc-deploy-kicker{font-size:10.5px;letter-spacing:1.2px;font-weight:900;color:#80dbbd}
   .vc-deploy-title{margin:2px 0 0;font-size:20px;line-height:1.1;color:#f5e5bc;font-weight:900}
   .vc-deploy-close{width:40px;height:40px;border:1px solid #78939a;border-radius:11px;background:#314a55;color:#fff;font-size:22px;pointer-events:auto;touch-action:manipulation}
-  .vc-deploy-meta{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);color:#cad8d5;font-size:12px;line-height:1.3}
+  .vc-deploy-meta{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06);color:#cad8d5;font-size:12px;line-height:1.3}
   .vc-deploy-count-row{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;margin:10px 0 6px;text-align:center}
   .vc-deploy-adjust{width:52px;height:52px;border:1px solid #71929a;border-radius:12px;background:#304b57;color:#fff;font-size:24px;font-weight:800;pointer-events:auto;touch-action:manipulation}
   .vc-deploy-count{display:block;color:#fff0c9;font-size:32px;line-height:1;font-weight:950;font-variant-numeric:tabular-nums}
   .vc-deploy-count-label{display:block;margin-top:3px;color:#aebfbe;font-size:10px;letter-spacing:.8px;font-weight:850}
   .vc-deploy-slider{display:block;width:100%;height:30px;margin:2px 0 0;accent-color:#60d6ac;pointer-events:auto;touch-action:pan-x;cursor:pointer}
   .vc-deploy-limits{display:flex;justify-content:space-between;color:#aebfbe;font-size:11px;font-weight:750;margin-top:-2px}
-  .vc-deploy-strength{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:10px 0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.18);color:#d7e2dc;font-size:12px;font-weight:800}
+  .vc-deploy-strength{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:10px 0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);color:#d7e2dc;font-size:12px;font-weight:800}
   .vc-deploy-strength.can-capture{color:#9bf0cb}.vc-deploy-strength.cannot-capture{color:#f0c18e}
   .vc-deploy-recommended{min-height:36px;padding:5px 9px;border:1px solid rgba(255,255,255,.16);border-radius:8px;background:#405c62;color:#f4e8c7;font-size:10.5px;font-weight:900;pointer-events:auto;touch-action:manipulation}
   .vc-deploy-actions{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:10px}
@@ -526,7 +522,7 @@ const HUD_CSS = `
   .vc-deploy-action.confirm{border-color:#83e4bd;background:linear-gradient(145deg,#328773,#206455);color:#f3fff9}
   .vc-capital-action{display:none;width:100%;min-height:34px;margin:0 0 6px;border:1px solid #e59d68;border-radius:10px;background:linear-gradient(145deg,#783e37,#5f302d);color:#fff0df;font:900 11px system-ui,sans-serif;letter-spacing:.3px;pointer-events:auto;touch-action:manipulation}
   .vc-capital-action.visible{display:block}
-  .vc-capital-confirm{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,10,14,.82);backdrop-filter:blur(5px);pointer-events:auto}
+  .vc-capital-confirm{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,10,14,.84);pointer-events:auto}
   .vc-capital-confirm.show{display:flex}
   .vc-capital-card{width:90%;max-width:460px;padding:20px 16px;border:1px solid #e49b6d;border-radius:18px;background:linear-gradient(150deg,#432d31,#202d36);box-shadow:0 20px 70px rgba(0,0,0,.7);text-align:center}
   .vc-capital-icon{font-size:34px}.vc-capital-title{margin:6px 0 8px;color:#ffe0c5;font-size:19px;font-weight:950}
@@ -593,7 +589,7 @@ function createProceduralSurfaceMaps(THREE) {
     return tex;
   };
 
-  const stoneBump = makeCanvas(256, (ctx, s) => {
+  const stoneBump = makeCanvas(128, (ctx, s) => {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, s, s);
     const rows = 8;
@@ -607,13 +603,13 @@ function createProceduralSurfaceMaps(THREE) {
         const by = r * rowH;
         const shade = 115 + Math.floor(Math.sin(r * 13.7 + c * 29.3) * 35 + 35);
         ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-        ctx.fillRect(bx + 2, by + 2, colW - 4, rowH - 4);
+        ctx.fillRect(bx + 1, by + 1, colW - 2, rowH - 2);
       }
     }
   });
   stoneBump.repeat.set(2, 2);
 
-  const woodBump = makeCanvas(256, (ctx, s) => {
+  const woodBump = makeCanvas(128, (ctx, s) => {
     ctx.fillStyle = '#7e7e7e';
     ctx.fillRect(0, 0, s, s);
     for (let x = 0; x < s; x += 2) {
@@ -624,23 +620,15 @@ function createProceduralSurfaceMaps(THREE) {
     }
   });
 
-  const armorBump = makeCanvas(128, (ctx, s) => {
+  const armorBump = makeCanvas(64, (ctx, s) => {
     ctx.fillStyle = '#7d7d7d';
     ctx.fillRect(0, 0, s, s);
     ctx.fillStyle = '#b4b4b4';
-    for (let y = 0; y < s; y += 16) {
-      ctx.fillRect(0, y + 2, s, 6);
+    for (let y = 0; y < s; y += 8) {
+      ctx.fillRect(0, y + 1, s, 3);
       ctx.fillStyle = '#585858';
-      ctx.fillRect(0, y + 9, s, 2);
+      ctx.fillRect(0, y + 5, s, 1);
       ctx.fillStyle = '#b4b4b4';
-    }
-    ctx.fillStyle = '#e0e0e0';
-    for (let y = 5; y < s; y += 16) {
-      for (let x = 8; x < s; x += 16) {
-        ctx.beginPath();
-        ctx.arc(x, y, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
   });
 
@@ -649,21 +637,21 @@ function createProceduralSurfaceMaps(THREE) {
 
 function createSoftParticleTexture(THREE) {
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
+  canvas.width = 32;
+  canvas.height = 32;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
   grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
   grad.addColorStop(0.42, 'rgba(255, 248, 224, 0.62)');
   grad.addColorStop(1, 'rgba(255, 248, 224, 0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillRect(0, 0, 32, 32);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makeRoundedLabel(THREE, width = 256, height = 88) {
+function makeRoundedLabel(THREE, width = 224, height = 76) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -676,74 +664,50 @@ function makeRoundedLabel(THREE, width = 256, height = 88) {
   return { canvas, context, texture, sprite };
 }
 
-function drawActionMarker(context, markerType) {
+function drawActionMarker(context, markerType, canvasW, canvasH) {
   if (!markerType) return;
-  const x = 230;
-  const y = 62;
+  const x = canvasW - 22;
+  const y = canvasH - 22;
   const attackable = markerType === 'attackable';
   const capital = markerType === 'capital';
   context.save();
   context.beginPath();
-  context.arc(x, y, 17, 0, Math.PI * 2);
+  context.arc(x, y, 14, 0, Math.PI * 2);
   context.fillStyle = attackable ? '#278b6b' : capital ? '#39729a' : '#874552';
   context.fill();
-  context.strokeStyle = 'rgba(255,255,255,.8)';
+  context.strokeStyle = 'rgba(255,255,255,.85)';
   context.lineWidth = 2;
   context.stroke();
   context.lineCap = 'round';
 
   if (attackable) {
     context.strokeStyle = '#ffffff';
-    context.lineWidth = 3;
+    context.lineWidth = 2.6;
     context.beginPath();
-    context.moveTo(x - 8, y - 9);
-    context.lineTo(x + 8, y + 7);
-    context.moveTo(x + 8, y - 9);
-    context.lineTo(x - 8, y + 7);
-    context.moveTo(x - 3, y - 1);
-    context.lineTo(x - 8, y + 3);
-    context.moveTo(x + 3, y - 1);
-    context.lineTo(x + 8, y + 3);
-    context.moveTo(x + 5, y + 4);
-    context.lineTo(x + 8, y + 8);
-    context.moveTo(x - 5, y + 4);
-    context.lineTo(x - 8, y + 8);
+    context.moveTo(x - 6, y - 7);
+    context.lineTo(x + 6, y + 6);
+    context.moveTo(x + 6, y - 7);
+    context.lineTo(x - 6, y + 6);
     context.stroke();
   } else if (capital) {
     context.fillStyle = '#ffffff';
-    context.strokeStyle = '#ffffff';
-    context.lineWidth = 2;
     context.beginPath();
-    context.moveTo(x, y - 11);
-    context.lineTo(x + 9, y - 7);
-    context.lineTo(x + 7, y + 3);
-    context.lineTo(x, y + 10);
-    context.lineTo(x - 7, y + 3);
-    context.lineTo(x - 9, y - 7);
+    context.moveTo(x, y - 8);
+    context.lineTo(x + 7, y - 5);
+    context.lineTo(x + 5, y + 3);
+    context.lineTo(x, y + 8);
+    context.lineTo(x - 5, y + 3);
+    context.lineTo(x - 7, y - 5);
     context.closePath();
     context.fill();
-    context.stroke();
-    context.strokeStyle = '#39729a';
-    context.lineWidth = 2.4;
-    context.beginPath();
-    context.moveTo(x - 4, y - 1);
-    context.lineTo(x - 1, y + 2);
-    context.lineTo(x + 5, y - 4);
-    context.stroke();
   } else {
     context.strokeStyle = '#ffffff';
-    context.lineWidth = 3;
+    context.lineWidth = 2.5;
     context.beginPath();
-    context.arc(x, y - 2, 6.5, Math.PI, Math.PI * 2);
+    context.arc(x, y - 2, 5, Math.PI, Math.PI * 2);
     context.stroke();
     context.fillStyle = '#ffffff';
-    context.beginPath();
-    context.roundRect(x - 8, y - 2, 16, 13, 3);
-    context.fill();
-    context.fillStyle = '#874552';
-    context.beginPath();
-    context.arc(x, y + 3, 1.7, 0, Math.PI * 2);
-    context.fill();
+    context.fillRect(x - 6, y - 2, 12, 10);
   }
   context.restore();
 }
@@ -751,59 +715,56 @@ function drawActionMarker(context, markerType) {
 function paintLabel(label, title, detail, tint, markerType = null) {
   const { canvas, context } = label;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = 'rgba(17,29,38,0.9)';
+  context.fillStyle = 'rgba(17,29,38,0.92)';
   context.beginPath();
-  context.roundRect(4, 5, canvas.width - 8, canvas.height - 10, 18);
+  context.roundRect(3, 4, canvas.width - 6, canvas.height - 8, 15);
   context.fill();
   context.strokeStyle = tint;
-  context.lineWidth = 4;
+  context.lineWidth = 3.5;
   context.stroke();
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.fillStyle = '#f4e7c5';
-  context.font = 'bold 26px system-ui, sans-serif';
-  context.fillText(title, canvas.width / 2, 31, canvas.width - 22);
+  context.font = 'bold 23px system-ui, sans-serif';
+  context.fillText(title, canvas.width / 2, 26, canvas.width - 18);
   context.fillStyle = '#d6e4dc';
-  context.font = 'bold 22px system-ui, sans-serif';
-  context.fillText(detail, markerType ? 112 : canvas.width / 2, 62, markerType ? 190 : canvas.width - 22);
-  drawActionMarker(context, markerType);
+  context.font = 'bold 19px system-ui, sans-serif';
+  const detailX = markerType ? (canvas.width - 28) / 2 : canvas.width / 2;
+  const detailMaxW = markerType ? canvas.width - 48 : canvas.width - 18;
+  context.fillText(detail, detailX, 53, detailMaxW);
+  drawActionMarker(context, markerType, canvas.width, canvas.height);
   label.texture.needsUpdate = true;
 }
 
 function createContactShadow(THREE) {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 64;
+  canvas.height = 64;
   const context = canvas.getContext('2d');
-  const gradient = context.createRadialGradient(64, 64, 6, 64, 64, 62);
+  const gradient = context.createRadialGradient(32, 32, 3, 32, 32, 31);
   gradient.addColorStop(0, 'rgba(18,26,16,0.58)');
   gradient.addColorStop(0.5, 'rgba(30,44,24,0.3)');
   gradient.addColorStop(1, 'rgba(30,44,24,0)');
   context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
+  context.fillRect(0, 0, 64, 64);
   const texture = new THREE.CanvasTexture(canvas);
-  const geometry = new THREE.CircleGeometry(1, 24);
+  const geometry = new THREE.CircleGeometry(1, 16);
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
   return { geometry, material, texture };
 }
 
 function createFortressGroundBlend(THREE) {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 64;
+  canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  const grad = ctx.createRadialGradient(32, 32, 7, 32, 32, 31);
   grad.addColorStop(0, 'rgba(134, 114, 78, 0.92)');
   grad.addColorStop(0.48, 'rgba(98, 114, 66, 0.76)');
   grad.addColorStop(0.78, 'rgba(78, 106, 56, 0.36)');
   grad.addColorStop(1, 'rgba(78, 106, 56, 0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-
-  ctx.fillStyle = 'rgba(158, 134, 92, 0.65)';
-  ctx.beginPath();
-  ctx.ellipse(64, 92, 13, 24, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(0, 0, 64, 64);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -816,7 +777,7 @@ function createFortressGroundBlend(THREE) {
 }
 
 function createFallbackTerrainTexture(THREE, territories) {
-  const size = 2048;
+  const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -839,13 +800,12 @@ function createFallbackTerrainTexture(THREE, territories) {
       + hash(ix + 1, iy + 1) * ux * uy;
   };
   const fbm = (x, y) => (
-    0.52 * noise2D(x, y)
-    + 0.26 * noise2D(x * 2.1, y * 2.1)
-    + 0.14 * noise2D(x * 4.3, y * 4.3)
-    + 0.08 * noise2D(x * 8.7, y * 8.7)
+    0.55 * noise2D(x, y)
+    + 0.30 * noise2D(x * 2.1, y * 2.1)
+    + 0.15 * noise2D(x * 4.3, y * 4.3)
   );
 
-  const baseSize = 512;
+  const baseSize = 256;
   const baseCanvas = document.createElement('canvas');
   baseCanvas.width = baseSize;
   baseCanvas.height = baseSize;
@@ -898,13 +858,13 @@ function createFallbackTerrainTexture(THREE, territories) {
   }
 
   for (const pt of cityPoints.values()) {
-    const rocky = ctx.createRadialGradient(pt.x, pt.y, 4, pt.x, pt.y, 34);
+    const rocky = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 18);
     rocky.addColorStop(0, 'rgba(136, 134, 114, 0.85)');
     rocky.addColorStop(0.55, 'rgba(148, 144, 112, 0.55)');
     rocky.addColorStop(1, 'rgba(148, 144, 112, 0)');
     ctx.fillStyle = rocky;
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 34, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -920,19 +880,19 @@ function createFallbackTerrainTexture(THREE, territories) {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const bend = (((city.id * 17 + neighborId * 31) % 2 === 0) ? 1 : -1) * Math.min(26, dist * 0.18);
+      const bend = (((city.id * 17 + neighborId * 31) % 2 === 0) ? 1 : -1) * Math.min(14, dist * 0.18);
       const ctrlX = (from.x + to.x) * 0.5 + (-dy / dist) * bend;
       const ctrlY = (from.y + to.y) * 0.5 + (dx / dist) * bend;
 
       ctx.strokeStyle = 'rgba(122, 112, 72, 0.48)';
-      ctx.lineWidth = 8.5;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
       ctx.stroke();
 
       ctx.strokeStyle = 'rgba(206, 194, 138, 0.78)';
-      ctx.lineWidth = 4.2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
@@ -940,35 +900,25 @@ function createFallbackTerrainTexture(THREE, territories) {
     }
   }
 
-  const isNearCity = (px, py, minDist = 36) => {
+  const isNearCity = (px, py, minDist = 18) => {
     for (const pt of cityPoints.values()) {
       if (Math.hypot(px - pt.x, py - pt.y) < minDist) return true;
     }
     return false;
   };
 
-  for (let i = 0; i < 4200; i += 1) {
+  for (let i = 0; i < 2000; i += 1) {
     const px = hash(i * 1.13, 3.7) * size;
     const py = hash(7.9, i * 1.71) * size;
-    if (isNearCity(px, py, 34)) continue;
+    if (isNearCity(px, py, 18)) continue;
 
     const forestDensity = fbm((px / size) * 11 + 4.2, (py / size) * 11 - 2.8);
     if (forestDensity < 0.46) continue;
 
-    const treeR = 4.5 + hash(i, 9.1) * 6.5;
-    ctx.fillStyle = 'rgba(20, 36, 18, 0.42)';
-    ctx.beginPath();
-    ctx.arc(px + treeR * 0.38, py + treeR * 0.42, treeR * 1.05, 0, Math.PI * 2);
-    ctx.fill();
-
+    const treeR = 2.5 + hash(i, 9.1) * 3.5;
     ctx.fillStyle = forestDensity > 0.62 ? '#294d25' : '#386330';
     ctx.beginPath();
     ctx.arc(px, py, treeR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(104, 146, 72, 0.55)';
-    ctx.beginPath();
-    ctx.arc(px - treeR * 0.25, py - treeR * 0.25, treeR * 0.52, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -980,7 +930,7 @@ function createFallbackTerrainTexture(THREE, territories) {
 function createIslandLayer(THREE, scene, options) {
   const { radiusX, radiusZ, y, phase = 0, material, centerX = 0, centerZ = 0, receiveShadow = false } = options;
   const shape = new THREE.Shape();
-  const steps = 84;
+  const steps = 64;
   for (let i = 0; i <= steps; i += 1) {
     const angle = (i / steps) * Math.PI * 2;
     const ripple = 1 + 0.035 * Math.sin(angle * 3 + phase) + 0.025 * Math.cos(angle * 7 - phase) + 0.012 * Math.sin(angle * 11 + phase * 2);
@@ -1010,13 +960,13 @@ function createIslandLayer(THREE, scene, options) {
 }
 
 function createLake(THREE, scene, centerX, centerZ, radiusX, radiusZ, sandMaterial, waterMaterial) {
-  const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 40), sandMaterial);
+  const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 24), sandMaterial);
   shore.rotation.x = -Math.PI / 2;
   shore.position.set(centerX, -0.065, centerZ);
   shore.scale.set(radiusX + 0.16, radiusZ + 0.16, 1);
   shore.receiveShadow = true;
   scene.add(shore);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 40), waterMaterial);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 24), waterMaterial);
   water.rotation.x = -Math.PI / 2;
   water.position.set(centerX, -0.04, centerZ);
   water.scale.set(radiusX, radiusZ, 1);
@@ -1034,7 +984,7 @@ function createRouteDots(THREE, scene, territories, positions) {
       const dx = to.x - from.x;
       const dz = to.z - from.z;
       const distance = Math.hypot(dx, dz);
-      const count = Math.max(5, Math.floor(distance / 0.23));
+      const count = Math.max(4, Math.floor(distance / 0.3));
       for (let index = 1; index < count; index += 1) {
         const t = index / count;
         const curve = Math.sin(t * Math.PI) * 0.075;
@@ -1121,8 +1071,8 @@ function clipRegionToBisector(polygon, center, other) {
 
 function createTerritoryRegions(THREE, scene, territories, positions, config) {
   const islandPolygon = [];
-  for (let i = 0; i < 80; i += 1) {
-    const angle = (i / 80) * Math.PI * 2;
+  for (let i = 0; i < 64; i += 1) {
+    const angle = (i / 64) * Math.PI * 2;
     const ripple = 1 + 0.035 * Math.sin(angle * 3 + 0.3) + 0.025 * Math.cos(angle * 7 - 0.3) + 0.012 * Math.sin(angle * 11 + 0.6);
     islandPolygon.push({ x: Math.cos(angle) * 40.1 * ripple, z: Math.sin(angle) * 39.9 * ripple });
   }
@@ -1172,38 +1122,47 @@ function disposeTerritoryRegions(scene, regions) {
   }
 }
 
-function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
+/* Shared fortress static materials to reduce shader compilation & draw overhead */
+function createFortressSharedMaterials(THREE, surfaceMaps) {
+  return {
+    stone: new THREE.MeshStandardMaterial({
+      color: '#c4bfa6',
+      roughness: 0.88,
+      metalness: 0.05,
+      bumpMap: surfaceMaps?.stoneBump || null,
+      bumpScale: 0.024
+    }),
+    shadowStone: new THREE.MeshStandardMaterial({
+      color: '#7a7564',
+      roughness: 0.96,
+      bumpMap: surfaceMaps?.stoneBump || null,
+      bumpScale: 0.028
+    }),
+    earthMound: new THREE.MeshStandardMaterial({ color: '#6b7b4c', roughness: 0.98 }),
+    wood: new THREE.MeshStandardMaterial({
+      color: '#987047',
+      roughness: 0.86,
+      bumpMap: surfaceMaps?.woodBump || null,
+      bumpScale: 0.018
+    }),
+    darkWood: new THREE.MeshStandardMaterial({
+      color: '#5b422f',
+      roughness: 0.9,
+      bumpMap: surfaceMaps?.woodBump || null,
+      bumpScale: 0.018
+    }),
+    roofBasic: new THREE.MeshStandardMaterial({ color: '#765844', roughness: 0.72, metalness: 0.06 }),
+    roofRoyal: new THREE.MeshStandardMaterial({ color: '#c89a4c', roughness: 0.72, metalness: 0.35 }),
+    gold: new THREE.MeshStandardMaterial({ color: '#f0c465', roughness: 0.32, metalness: 0.72 }),
+    torchMaterial: new THREE.MeshStandardMaterial({ color: '#ffcb57', emissive: '#ff6d24', emissiveIntensity: 1.9, roughness: 0.3 })
+  };
+}
+
+function createFortress(THREE, owner, config, level = 1, sharedFortMats) {
   const group = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({
-    color: '#c4bfa6',
-    roughness: 0.88,
-    metalness: 0.05,
-    bumpMap: surfaceMaps?.stoneBump || null,
-    bumpScale: 0.024
-  });
-  const shadowStone = new THREE.MeshStandardMaterial({
-    color: '#7a7564',
-    roughness: 0.96,
-    bumpMap: surfaceMaps?.stoneBump || null,
-    bumpScale: 0.028
-  });
-  const earthMound = new THREE.MeshStandardMaterial({ color: '#6b7b4c', roughness: 0.98 });
-  const wood = new THREE.MeshStandardMaterial({
-    color: '#987047',
-    roughness: 0.86,
-    bumpMap: surfaceMaps?.woodBump || null,
-    bumpScale: 0.018
-  });
-  const darkWood = new THREE.MeshStandardMaterial({
-    color: '#5b422f',
-    roughness: 0.9,
-    bumpMap: surfaceMaps?.woodBump || null,
-    bumpScale: 0.018
-  });
-  const roof = new THREE.MeshStandardMaterial({ color: level >= 5 ? '#c89a4c' : '#765844', roughness: 0.72, metalness: level >= 5 ? 0.35 : 0.06 });
-  const gold = new THREE.MeshStandardMaterial({ color: '#f0c465', roughness: 0.32, metalness: 0.72 });
+  const { stone, shadowStone, earthMound, wood, darkWood, gold, torchMaterial } = sharedFortMats;
+  const roof = level >= 5 ? sharedFortMats.roofRoyal : sharedFortMats.roofBasic;
   const flag = new THREE.MeshStandardMaterial({ color: ownerColor(owner, config), side: THREE.DoubleSide, roughness: 0.65 });
-  const torchMaterial = new THREE.MeshStandardMaterial({ color: '#ffcb57', emissive: '#ff6d24', emissiveIntensity: 2.1, roughness: 0.3 });
   const body = new THREE.Group();
   const flagCloths = [];
   const torches = [];
@@ -1225,22 +1184,22 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
     flagCloths.push(cloth);
   };
   const addTower = (parent, x, z, height, capMaterial = roof, flagged = false) => {
-    const tower = addMesh(parent, new THREE.CylinderGeometry(0.135, 0.17, height, 7), stone, x, 0.18 + height / 2, z);
+    const tower = addMesh(parent, new THREE.CylinderGeometry(0.135, 0.17, height, 6), stone, x, 0.18 + height / 2, z);
     tower.rotation.y = Math.PI / 8;
     const capHeight = Math.max(0.22, height * 0.42);
-    addMesh(parent, new THREE.ConeGeometry(0.205, capHeight, 7), capMaterial, x, 0.18 + height + capHeight / 2 - 0.02, z);
+    addMesh(parent, new THREE.ConeGeometry(0.205, capHeight, 6), capMaterial, x, 0.18 + height + capHeight / 2 - 0.02, z);
     if (flagged) addBanner(parent, x + 0.13, 0.18 + height + capHeight + 0.12, z, 0.24, 0.14);
   };
 
   const foundation = new THREE.Group();
   body.add(foundation);
-  addMesh(foundation, new THREE.CylinderGeometry(0.76, 0.96, 0.08, 16), earthMound, 0, 0.03, 0);
-  addMesh(foundation, new THREE.CylinderGeometry(0.62, 0.78, 0.09, 14), shadowStone, 0, 0.065, 0);
-  const rockAngles = [0.2, 0.95, 1.7, 2.5, 3.3, 4.1, 4.9, 5.6];
+  addMesh(foundation, new THREE.CylinderGeometry(0.76, 0.96, 0.08, 12), earthMound, 0, 0.03, 0);
+  addMesh(foundation, new THREE.CylinderGeometry(0.62, 0.78, 0.09, 10), shadowStone, 0, 0.065, 0);
+  const rockAngles = [0.2, 1.3, 2.5, 3.7, 4.9];
   for (let i = 0; i < rockAngles.length; i += 1) {
     const ang = rockAngles[i];
     const r = 0.72 + (i % 2) * 0.08;
-    addMesh(foundation, new THREE.DodecahedronGeometry(0.065 + (i % 3) * 0.015, 0), shadowStone, Math.cos(ang) * r, 0.04, Math.sin(ang) * r, ang);
+    addMesh(foundation, new THREE.DodecahedronGeometry(0.068, 0), shadowStone, Math.cos(ang) * r, 0.04, Math.sin(ang) * r, ang);
   }
   mergeStaticMeshes(THREE, foundation, new Set());
 
@@ -1254,16 +1213,9 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
   addMesh(barracks, new THREE.BoxGeometry(0.55, 0.4, 0.48), wood, 0, 0.38, 0);
   addMesh(barracks, new THREE.ConeGeometry(0.48, 0.32, 4), darkWood, 0, 0.74, 0, Math.PI / 4);
   addMesh(barracks, new THREE.BoxGeometry(0.12, 0.19, 0.035), darkWood, 0, 0.25, 0.254);
-  for (const x of [-0.16, 0.16]) {
-    addMesh(barracks, new THREE.BoxGeometry(0.075, 0.09, 0.025), shadowStone, x, 0.47, 0.25);
-  }
   addMesh(barracks, new THREE.BoxGeometry(0.1, 0.24, 0.1), shadowStone, -0.17, 0.89, -0.12);
-  for (const x of [-0.48, -0.25, 0.25, 0.48]) {
-    addMesh(barracks, new THREE.ConeGeometry(0.055, 0.25, 5), wood, x, 0.19, 0.43);
-  }
   addBanner(barracks, 0.35, 0.74, -0.12, 0.24, 0.15);
-  const torchGeometry = new THREE.SphereGeometry(0.055, 7, 6);
-  const barracksTorch = addMesh(barracks, torchGeometry, torchMaterial, 0.32, 0.36, 0.29);
+  const barracksTorch = addMesh(barracks, new THREE.SphereGeometry(0.055, 6, 5), torchMaterial, 0.32, 0.36, 0.29);
   torches.push(barracksTorch);
   mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches]));
 
@@ -1273,7 +1225,6 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
     addMesh(keep, new THREE.BoxGeometry(0.64, 0.18, 0.68), shadowStone, 0.16, 0.18, -0.12);
     addMesh(keep, new THREE.BoxGeometry(0.48, 0.82, 0.48), stone, 0.16, 0.66, -0.12);
     addMesh(keep, new THREE.ConeGeometry(0.39, 0.34, 4), roof, 0.16, 1.24, -0.12, Math.PI / 4);
-    addMesh(keep, new THREE.BoxGeometry(0.1, 0.15, 0.025), shadowStone, 0.16, 0.7, 0.128);
     addMesh(keep, new THREE.BoxGeometry(0.19, 0.29, 0.04), darkWood, 0.16, 0.34, 0.135);
     addBanner(keep, 0.43, 1.16, -0.24, 0.25, 0.16);
     mergeStaticMeshes(THREE, keep, new Set(flagCloths));
@@ -1296,9 +1247,6 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
     }
     addMesh(walls, new THREE.BoxGeometry(0.32, 0.4, 0.15), darkWood, 0, 0.34, 0.63);
     addMesh(walls, new THREE.BoxGeometry(0.52, 0.12, 0.2), stone, 0, 0.61, 0.62);
-    for (const [x, z] of [[-0.33, -0.58], [0.33, -0.58], [-0.33, 0.58], [0.33, 0.58]]) {
-      addMesh(walls, new THREE.BoxGeometry(0.12, 0.11, 0.12), stone, x, 0.57, z);
-    }
     mergeStaticMeshes(THREE, walls, new Set(flagCloths));
   }
 
@@ -1308,11 +1256,6 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
     addMesh(highKeep, new THREE.BoxGeometry(0.54, 0.16, 0.56), shadowStone, 0, 0.3, -0.08);
     addMesh(highKeep, new THREE.BoxGeometry(0.4, 1.08, 0.4), stone, 0, 0.86, -0.08);
     addMesh(highKeep, new THREE.ConeGeometry(0.37, 0.38, 4), roof, 0, 1.59, -0.08, Math.PI / 4);
-    for (const y of [0.64, 1.0, 1.31]) {
-      addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.14, 0.025), shadowStone, 0, y, 0.132);
-    }
-    addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.13, 0.025), shadowStone, -0.11, 0.45, 0.132);
-    addMesh(highKeep, new THREE.BoxGeometry(0.09, 0.13, 0.025), shadowStone, 0.11, 0.45, 0.132);
     addBanner(highKeep, 0.24, 1.65, -0.08, 0.28, 0.17);
     mergeStaticMeshes(THREE, highKeep, new Set(flagCloths));
   }
@@ -1322,9 +1265,9 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
     body.add(royalAccents);
     for (const [x, z] of [[-0.58, -0.58], [0.58, 0.58]]) addTower(royalAccents, x, z, 0.91, roof, true);
     addMesh(royalAccents, new THREE.ConeGeometry(0.1, 0.28, 6), gold, 0, 1.92, -0.08);
-    addMesh(royalAccents, new THREE.SphereGeometry(0.07, 8, 6), gold, 0, 2.08, -0.08);
+    addMesh(royalAccents, new THREE.SphereGeometry(0.07, 6, 5), gold, 0, 2.08, -0.08);
     if (level >= 10) {
-      addMesh(royalAccents, new THREE.TorusGeometry(0.24, 0.035, 6, 12), gold, 0, 1.64, -0.08);
+      addMesh(royalAccents, new THREE.TorusGeometry(0.24, 0.035, 5, 10), gold, 0, 1.64, -0.08);
       addBanner(royalAccents, -0.35, 1.35, 0.33, 0.24, 0.16);
     }
     mergeStaticMeshes(THREE, royalAccents, new Set(flagCloths));
@@ -1338,13 +1281,17 @@ function createFortress(THREE, owner, config, level = 1, surfaceMaps = null) {
   return group;
 }
 
-function disposeObjectTree(root) {
+function disposeObjectTree(root, sharedMaterialsSet = null) {
   const geometries = new Set();
   const materials = new Set();
   root.traverse((object) => {
     if (object.geometry) geometries.add(object.geometry);
     const assigned = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
-    for (const material of assigned) materials.add(material);
+    for (const material of assigned) {
+      if (!sharedMaterialsSet || !sharedMaterialsSet.has(material)) {
+        materials.add(material);
+      }
+    }
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
@@ -1352,16 +1299,16 @@ function disposeObjectTree(root) {
 
 function createTree(THREE, materials) {
   const tree = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.58, 6), materials.trunk);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.58, 5), materials.trunk);
   trunk.position.y = 0.31;
   trunk.castShadow = true;
   tree.add(trunk);
-  const lower = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.75, 7), materials.leaves);
+  const lower = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.75, 6), materials.leaves);
   lower.position.y = 0.77;
   lower.castShadow = true;
   lower.receiveShadow = true;
   tree.add(lower);
-  const upper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 7), materials.leavesLight);
+  const upper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 6), materials.leavesLight);
   upper.position.y = 1.18;
   upper.castShadow = true;
   tree.add(upper);
@@ -1372,49 +1319,40 @@ function createTree(THREE, materials) {
 
 function createDeer(THREE, materials) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), materials.animal);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 8, 6), materials.animal);
   body.scale.set(1.35, 0.72, 0.74);
   body.position.y = 0.48;
   body.castShadow = true;
   group.add(body);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.38, 7), materials.animal);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.38, 6), materials.animal);
   neck.position.set(0.25, 0.66, 0);
   neck.rotation.z = -0.38;
   neck.castShadow = true;
   group.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7), materials.animalLight);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), materials.animalLight);
   head.position.set(0.39, 0.82, 0);
   head.castShadow = true;
   group.add(head);
   for (const x of [-0.15, 0.16]) {
     for (const z of [-0.13, 0.13]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.36, 5), materials.animalDark);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.36, 4), materials.animalDark);
       leg.position.set(x, 0.2, z);
-      leg.castShadow = true;
       group.add(leg);
     }
-  }
-  for (const z of [-0.06, 0.06]) {
-    const antler = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.25, 4), materials.animalLight);
-    antler.position.set(0.38, 1.0, z);
-    antler.rotation.z = -0.3;
-    group.add(antler);
   }
   return group;
 }
 
 function createFarmField(THREE, materials) {
   const field = new THREE.Group();
-  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshStandardMaterial({ color: '#765b3d', roughness: 1 }));
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.7, 14), new THREE.MeshStandardMaterial({ color: '#765b3d', roughness: 1 }));
   soil.rotation.x = -Math.PI / 2;
   soil.position.y = 0.012;
   soil.scale.set(0.95, 0.62, 1);
   soil.receiveShadow = true;
   field.add(soil);
-  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.04, 0.42, 5), materials.wood, 12);
+  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.04, 0.42, 4), materials.wood, 12);
   const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.22, 4), materials.leavesLight, 12);
-  stem.castShadow = true;
-  leaf.castShadow = true;
   const dummy = new THREE.Object3D();
   let index = 0;
   for (let row = 0; row < 3; row += 1) {
@@ -1441,55 +1379,54 @@ function createFarmField(THREE, materials) {
 }
 
 /* ============================================================================
- * HIGH-DETAIL 3D WARRIOR, SHIELD, CAPE & WARHORSE BUILDERS (WITH SHARED GEOMETRY)
+ * SHARED GEOMETRIES FOR SOLDIERS & WARHORSES (LOW SEGMENT COUNT FOR 60 FPS)
  * ========================================================================== */
 function createUnitGeometryCache(THREE) {
   return {
     boot: new THREE.BoxGeometry(0.068, 0.14, 0.105),
-    greave: new THREE.CylinderGeometry(0.036, 0.032, 0.15, 8),
-    hip: new THREE.CylinderGeometry(0.095, 0.105, 0.11, 10),
-    belt: new THREE.CylinderGeometry(0.102, 0.106, 0.038, 10),
+    greave: new THREE.CylinderGeometry(0.036, 0.032, 0.15, 6),
+    hip: new THREE.CylinderGeometry(0.095, 0.105, 0.11, 7),
+    belt: new THREE.CylinderGeometry(0.102, 0.106, 0.038, 7),
     buckle: new THREE.BoxGeometry(0.042, 0.038, 0.025),
-    torso: new THREE.CylinderGeometry(0.118, 0.092, 0.24, 10),
-    cuirass: new THREE.CylinderGeometry(0.126, 0.098, 0.21, 10),
-    chestPlate: new THREE.SphereGeometry(0.11, 10, 8, 0, Math.PI, 0.2, Math.PI * 0.6),
-    pauldron: new THREE.SphereGeometry(0.065, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    arm: new THREE.CylinderGeometry(0.032, 0.028, 0.21, 8),
-    gauntlet: new THREE.CylinderGeometry(0.036, 0.034, 0.09, 8),
-    neck: new THREE.CylinderGeometry(0.038, 0.046, 0.06, 8),
-    head: new THREE.SphereGeometry(0.076, 12, 10),
-    nose: new THREE.ConeGeometry(0.015, 0.032, 5),
-    helmetDome: new THREE.SphereGeometry(0.086, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    helmetRim: new THREE.CylinderGeometry(0.092, 0.096, 0.024, 12),
+    torso: new THREE.CylinderGeometry(0.118, 0.092, 0.24, 7),
+    cuirass: new THREE.CylinderGeometry(0.126, 0.098, 0.21, 7),
+    chestPlate: new THREE.SphereGeometry(0.11, 7, 5, 0, Math.PI, 0.2, Math.PI * 0.6),
+    pauldron: new THREE.SphereGeometry(0.065, 6, 5, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    arm: new THREE.CylinderGeometry(0.032, 0.028, 0.21, 6),
+    gauntlet: new THREE.CylinderGeometry(0.036, 0.034, 0.09, 6),
+    neck: new THREE.CylinderGeometry(0.038, 0.046, 0.06, 6),
+    head: new THREE.SphereGeometry(0.076, 8, 6),
+    nose: new THREE.ConeGeometry(0.015, 0.032, 4),
+    helmetDome: new THREE.SphereGeometry(0.086, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    helmetRim: new THREE.CylinderGeometry(0.092, 0.096, 0.024, 8),
     nasalGuard: new THREE.BoxGeometry(0.016, 0.065, 0.018),
     crest: new THREE.BoxGeometry(0.024, 0.085, 0.13),
-    cape: new THREE.PlaneGeometry(0.24, 0.34, 2, 3),
-    shieldDisk: new THREE.CylinderGeometry(0.155, 0.155, 0.022, 16),
-    shieldRim: new THREE.TorusGeometry(0.155, 0.014, 6, 18),
-    shieldBoss: new THREE.SphereGeometry(0.042, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    spearShaft: new THREE.CylinderGeometry(0.012, 0.015, 0.72, 6),
-    spearTip: new THREE.ConeGeometry(0.032, 0.14, 6),
-    spearCollar: new THREE.CylinderGeometry(0.02, 0.02, 0.028, 6),
-    axeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.48, 6),
+    cape: new THREE.PlaneGeometry(0.24, 0.34, 1, 2),
+    shieldDisk: new THREE.CylinderGeometry(0.155, 0.155, 0.022, 10),
+    shieldRim: new THREE.TorusGeometry(0.155, 0.014, 5, 10),
+    shieldBoss: new THREE.SphereGeometry(0.042, 6, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    spearShaft: new THREE.CylinderGeometry(0.012, 0.015, 0.72, 5),
+    spearTip: new THREE.ConeGeometry(0.032, 0.14, 5),
+    spearCollar: new THREE.CylinderGeometry(0.02, 0.02, 0.028, 5),
+    axeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.48, 5),
     axeHead: new THREE.BoxGeometry(0.16, 0.09, 0.026),
-    hoeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.5, 6),
+    hoeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.5, 5),
     hoeBlade: new THREE.BoxGeometry(0.17, 0.045, 0.032),
 
-    // Warhorse geometries
-    horseBarrel: new THREE.CylinderGeometry(0.21, 0.22, 0.56, 14),
-    horseChest: new THREE.SphereGeometry(0.225, 12, 10),
-    horseRump: new THREE.SphereGeometry(0.22, 12, 10),
-    horseNeck: new THREE.CylinderGeometry(0.105, 0.175, 0.42, 12),
+    horseBarrel: new THREE.CylinderGeometry(0.21, 0.22, 0.56, 8),
+    horseChest: new THREE.SphereGeometry(0.225, 8, 6),
+    horseRump: new THREE.SphereGeometry(0.22, 8, 6),
+    horseNeck: new THREE.CylinderGeometry(0.105, 0.175, 0.42, 7),
     horseHead: new THREE.BoxGeometry(0.14, 0.15, 0.24),
     horseSnout: new THREE.BoxGeometry(0.105, 0.105, 0.15),
-    horseEar: new THREE.ConeGeometry(0.026, 0.075, 5),
+    horseEar: new THREE.ConeGeometry(0.026, 0.075, 4),
     horseMane: new THREE.BoxGeometry(0.04, 0.36, 0.09),
-    horseTail: new THREE.ConeGeometry(0.048, 0.38, 7),
-    horseUpperLeg: new THREE.CylinderGeometry(0.052, 0.038, 0.24, 8),
-    horseLowerLeg: new THREE.CylinderGeometry(0.034, 0.028, 0.22, 8),
-    horseHoof: new THREE.CylinderGeometry(0.034, 0.04, 0.05, 8),
+    horseTail: new THREE.ConeGeometry(0.048, 0.38, 5),
+    horseUpperLeg: new THREE.CylinderGeometry(0.052, 0.038, 0.24, 6),
+    horseLowerLeg: new THREE.CylinderGeometry(0.034, 0.028, 0.22, 6),
+    horseHoof: new THREE.CylinderGeometry(0.034, 0.04, 0.05, 6),
     horseSaddle: new THREE.BoxGeometry(0.25, 0.09, 0.28),
-    horseBardingChest: new THREE.SphereGeometry(0.238, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    horseBardingChest: new THREE.SphereGeometry(0.238, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
     horseChamfron: new THREE.BoxGeometry(0.15, 0.12, 0.25)
   };
 }
@@ -1521,20 +1458,16 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   leftLeg.position.set(-0.052, 0.18, 0);
   const lGreave = new THREE.Mesh(g.greave, armorMat || materials.boots);
   lGreave.position.y = -0.04;
-  lGreave.castShadow = true;
   const lBoot = new THREE.Mesh(g.boot, materials.boots);
   lBoot.position.set(0, -0.12, 0.018);
-  lBoot.castShadow = true;
   leftLeg.add(lGreave, lBoot);
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.052, 0.18, 0);
   const rGreave = new THREE.Mesh(g.greave, armorMat || materials.boots);
   rGreave.position.y = -0.04;
-  rGreave.castShadow = true;
   const rBoot = new THREE.Mesh(g.boot, materials.boots);
   rBoot.position.set(0, -0.12, 0.018);
-  rBoot.castShadow = true;
   rightLeg.add(rGreave, rBoot);
   soldier.add(leftLeg, rightLeg);
 
@@ -1544,7 +1477,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
 
   const hip = new THREE.Mesh(g.hip, materials.soldierBody);
   hip.position.y = 0.03;
-  hip.castShadow = true;
   upperBody.add(hip);
 
   const belt = new THREE.Mesh(g.belt, materials.boots);
@@ -1565,7 +1497,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const cuirass = new THREE.Mesh(g.cuirass, armorMat);
     cuirass.position.y = 0.195;
     cuirass.scale.set(1.08, 1, 0.85);
-    cuirass.castShadow = true;
     upperBody.add(cuirass);
 
     const chestPlate = new THREE.Mesh(g.chestPlate, armorMat);
@@ -1584,7 +1515,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     cape = new THREE.Mesh(g.cape, capeMat);
     cape.position.set(0, 0.14, -0.105);
     cape.rotation.x = 0.22;
-    cape.castShadow = true;
     upperBody.add(cape);
   }
 
@@ -1597,7 +1527,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   upperBody.add(headGroup);
 
   const head = new THREE.Mesh(g.head, materials.skin);
-  head.castShadow = true;
   headGroup.add(head);
 
   const nose = new THREE.Mesh(g.nose, materials.skin);
@@ -1608,7 +1537,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   const helmetMat = armorMat || materials.helmet;
   const helmet = new THREE.Mesh(g.helmetDome, helmetMat);
   helmet.position.y = 0.015;
-  helmet.castShadow = true;
   headGroup.add(helmet);
 
   const rim = new THREE.Mesh(g.helmetRim, trimMat);
@@ -1625,7 +1553,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const crestMat = new THREE.MeshStandardMaterial({ color: skin.crestHex, roughness: 0.48 });
     const crest = new THREE.Mesh(g.crest, crestMat);
     crest.position.set(0, 0.105, -0.01);
-    crest.castShadow = true;
     headGroup.add(crest);
   }
 
@@ -1637,14 +1564,12 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const rPauldron = new THREE.Mesh(g.pauldron, armorMat);
     rPauldron.position.set(0.01, 0.01, 0);
     rPauldron.rotation.z = -0.35;
-    rPauldron.castShadow = true;
     rightArmGroup.add(rPauldron);
   }
 
   const rArm = new THREE.Mesh(g.arm, materials.soldierBody);
   rArm.position.set(0.015, -0.09, 0.03);
   rArm.rotation.x = -0.45;
-  rArm.castShadow = true;
   rightArmGroup.add(rArm);
 
   if (armorMat) {
@@ -1678,7 +1603,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const spear = new THREE.Mesh(g.spearShaft, materials.wood);
     spear.position.y = 0.14;
     spear.rotation.x = 0.22;
-    spear.castShadow = true;
     tool.add(spear);
     const collar = new THREE.Mesh(g.spearCollar, trimMat);
     collar.position.set(0, 0.44, 0.068);
@@ -1687,7 +1611,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const point = new THREE.Mesh(g.spearTip, weaponMat);
     point.position.set(0, 0.53, 0.088);
     point.rotation.x = 0.22;
-    point.castShadow = true;
     tool.add(point);
   }
   rightArmGroup.add(tool);
@@ -1700,14 +1623,12 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     const lPauldron = new THREE.Mesh(g.pauldron, armorMat);
     lPauldron.position.set(-0.01, 0.01, 0);
     lPauldron.rotation.z = 0.35;
-    lPauldron.castShadow = true;
     leftArmGroup.add(lPauldron);
   }
 
   const lArm = new THREE.Mesh(g.arm, materials.soldierBody);
   lArm.position.set(-0.015, -0.085, 0.04);
   lArm.rotation.x = -0.65;
-  lArm.castShadow = true;
   leftArmGroup.add(lArm);
 
   if (toolType === 'spear') {
@@ -1724,7 +1645,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     });
     const disk = new THREE.Mesh(g.shieldDisk, shieldMat);
     disk.rotation.x = Math.PI / 2;
-    disk.castShadow = true;
     shieldGroup.add(disk);
 
     const sRim = new THREE.Mesh(g.shieldRim, trimMat);
@@ -1747,13 +1667,13 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   return soldier;
 }
 
-function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial, barracksLevel = 1, unitGeo = null) {
+function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial, barracksLevel = 1, unitGeo = null, sharedSkinAndBoots) {
   const customMaterials = {
     soldierBody: bodyMaterial,
-    skin: new THREE.MeshStandardMaterial({ color: '#e1bb8e', roughness: 0.85 }),
+    skin: sharedSkinAndBoots.skin,
     helmet: helmetMaterial,
-    boots: new THREE.MeshStandardMaterial({ color: '#38362e', roughness: 0.92 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#765137', roughness: 0.88 }),
+    boots: sharedSkinAndBoots.boots,
+    wood: sharedSkinAndBoots.wood,
     metal: weaponMaterial
   };
   return createSoldier(THREE, customMaterials, 'spear', barracksLevel, unitGeo);
@@ -1779,13 +1699,11 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   const chest = new THREE.Mesh(g.horseChest, coatMat);
   chest.position.set(0, 0.5, 0.25);
   chest.scale.set(0.9, 1.04, 0.95);
-  chest.castShadow = true;
   horse.add(chest);
 
   const rump = new THREE.Mesh(g.horseRump, coatMat);
   rump.position.set(0, 0.51, -0.24);
   rump.scale.set(0.92, 1.04, 0.98);
-  rump.castShadow = true;
   horse.add(rump);
 
   if (armored) {
@@ -1793,7 +1711,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     barding.position.set(0, 0.5, 0.265);
     barding.rotation.x = Math.PI * 0.45;
     barding.scale.set(0.94, 1.02, 1.05);
-    barding.castShadow = true;
     horse.add(barding);
   }
 
@@ -1804,7 +1721,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   const neck = new THREE.Mesh(g.horseNeck, coatMat);
   neck.position.set(0, 0.14, 0.08);
   neck.rotation.x = 0.46;
-  neck.castShadow = true;
   neckGroup.add(neck);
 
   const mane = new THREE.Mesh(g.horseMane, materials.horseDark);
@@ -1815,7 +1731,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   const head = new THREE.Mesh(g.horseHead, coatMat);
   head.position.set(0, 0.31, 0.22);
   head.rotation.x = 0.42;
-  head.castShadow = true;
   neckGroup.add(head);
 
   const snout = new THREE.Mesh(g.horseSnout, materials.horseDark);
@@ -1840,7 +1755,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   const tail = new THREE.Mesh(g.horseTail, materials.horseDark);
   tail.position.set(0, 0.42, -0.46);
   tail.rotation.x = -0.38;
-  tail.castShadow = true;
   horse.add(tail);
 
   const legs = [];
@@ -1855,10 +1769,8 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     legPivot.position.set(lx, ly, lz);
     const upper = new THREE.Mesh(g.horseUpperLeg, coatMat);
     upper.position.y = -0.1;
-    upper.castShadow = true;
     const lower = new THREE.Mesh(g.horseLowerLeg, materials.horseDark);
     lower.position.y = -0.27;
-    lower.castShadow = true;
     const hoof = new THREE.Mesh(g.horseHoof, materials.boots);
     hoof.position.y = -0.37;
     legPivot.add(upper, lower, hoof);
@@ -1869,7 +1781,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
 
   const saddle = new THREE.Mesh(g.horseSaddle, materials.horseDark);
   saddle.position.set(0, 0.67, 0.01);
-  saddle.castShadow = true;
   horse.add(saddle);
 
   const rider = createSoldier(THREE, materials, 'spear', barracksLevel, g);
@@ -2224,14 +2135,18 @@ export function createMapRenderer(root, state, config, mode) {
   root.addEventListener('pointerdown', unlockAudio, { passive: true });
   window.addEventListener('keydown', unlockAudio, { passive: true });
 
+  /* Performance-tuned WebGLRenderer: capped pixelRatio & manual shadowMap updates */
   const canvasRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-  canvasRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  canvasRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   canvasRenderer.setSize(root.clientWidth || GAME_WIDTH, root.clientHeight || GAME_HEIGHT, false);
   canvasRenderer.outputColorSpace = THREE.SRGBColorSpace;
   canvasRenderer.toneMapping = THREE.ACESFilmicToneMapping;
   canvasRenderer.toneMappingExposure = 1.08;
   canvasRenderer.shadowMap.enabled = true;
-  canvasRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  canvasRenderer.shadowMap.type = THREE.PCFShadowMap;
+  canvasRenderer.shadowMap.autoUpdate = false;
+  canvasRenderer.shadowMap.needsUpdate = true;
+
   canvasRenderer.domElement.setAttribute('aria-label', 'Bản đồ chiến trường 3D');
   canvasRenderer.domElement.tabIndex = 0;
   canvasRenderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;';
@@ -2245,16 +2160,15 @@ export function createMapRenderer(root, state, config, mode) {
   const cameraTarget = new THREE.Vector3(0, 0, 0);
   camera.lookAt(cameraTarget);
 
-  /* Cinematic Golden Hour Lighting & Dynamic Follow Shadow */
   scene.add(new THREE.HemisphereLight('#fff6e5', '#2d4536', 1.45));
   const sun = new THREE.DirectionalLight('#ffe4b8', 2.45);
   sun.position.set(-14, 24, 15);
   sun.castShadow = true;
-  sun.shadow.mapSize.width = 2048;
-  sun.shadow.mapSize.height = 2048;
+  sun.shadow.mapSize.width = 1024;
+  sun.shadow.mapSize.height = 1024;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 75;
-  const shadowExtent = 24;
+  const shadowExtent = 22;
   sun.shadow.camera.left = -shadowExtent;
   sun.shadow.camera.right = shadowExtent;
   sun.shadow.camera.top = shadowExtent;
@@ -2269,6 +2183,8 @@ export function createMapRenderer(root, state, config, mode) {
   scene.add(rimLight);
 
   const surfaceMaps = createProceduralSurfaceMaps(THREE);
+  const sharedFortMats = createFortressSharedMaterials(THREE, surfaceMaps);
+  const sharedFortMatSet = new Set(Object.values(sharedFortMats));
   const particleTex = createSoftParticleTexture(THREE);
   const unitGeo = createUnitGeometryCache(THREE);
 
@@ -2287,7 +2203,7 @@ export function createMapRenderer(root, state, config, mode) {
     roughness: 0.92
   });
   const fallbackTerrain = createFallbackTerrainTexture(THREE, state.territories);
-  fallbackTerrain.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+  fallbackTerrain.anisotropy = Math.min(4, canvasRenderer.capabilities.getMaxAnisotropy());
   const grassMaterial = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     map: fallbackTerrain,
@@ -2300,7 +2216,7 @@ export function createMapRenderer(root, state, config, mode) {
     loader.setCrossOrigin('anonymous');
     const terrainTexture = loader.load(terrainAsset.url, undefined, undefined, (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`));
     terrainTexture.colorSpace = THREE.SRGBColorSpace;
-    terrainTexture.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
+    terrainTexture.anisotropy = Math.min(4, canvasRenderer.capabilities.getMaxAnisotropy());
     grassMaterial.map = terrainTexture;
     grassMaterial.needsUpdate = true;
   }
@@ -2315,6 +2231,7 @@ export function createMapRenderer(root, state, config, mode) {
   createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
   createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
 
+  /* Lightweight smoke pool (16 sprites max) */
   const smokePool = [];
   const smokeMat = new THREE.SpriteMaterial({
     map: particleTex,
@@ -2323,10 +2240,10 @@ export function createMapRenderer(root, state, config, mode) {
     opacity: 0.28,
     depthWrite: false
   });
-  for (let i = 0; i < 32; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     const puff = new THREE.Sprite(smokeMat.clone());
     puff.visible = false;
-    puff.userData = { active: false, age: 0, maxAge: 2.4, vx: 0, vy: 0, vz: 0 };
+    puff.userData = { active: false, age: 0, maxAge: 2.2, vx: 0, vy: 0, vz: 0 };
     scene.add(puff);
     smokePool.push(puff);
   }
@@ -2338,18 +2255,18 @@ export function createMapRenderer(root, state, config, mode) {
     puff.visible = true;
     puff.position.set(x, y, z);
     puff.material.color.set(isDust ? '#cbb894' : '#ebe7df');
-    puff.material.opacity = isDust ? 0.32 : 0.26;
+    puff.material.opacity = isDust ? 0.3 : 0.24;
     const startScale = isDust ? 0.2 : 0.24;
     puff.scale.setScalar(startScale);
     puff.userData = {
       active: true,
       age: 0,
-      maxAge: isDust ? 0.85 : 2.5,
+      maxAge: isDust ? 0.75 : 2.1,
       startScale,
-      endScale: isDust ? 0.52 : 0.85,
-      vx: (Math.random() - 0.5) * 0.12 + (isDust ? 0 : 0.1),
-      vy: isDust ? 0.22 : 0.44,
-      vz: (Math.random() - 0.5) * 0.12
+      endScale: isDust ? 0.48 : 0.8,
+      vx: (Math.random() - 0.5) * 0.1 + (isDust ? 0 : 0.08),
+      vy: isDust ? 0.2 : 0.4,
+      vz: (Math.random() - 0.5) * 0.1
     };
   }
 
@@ -2392,12 +2309,13 @@ export function createMapRenderer(root, state, config, mode) {
     const positions = cityPositionMap();
     territoryRegions = createTerritoryRegions(THREE, scene, state.territories, positions, config);
     routeVisual = createRouteDots(THREE, scene, state.territories, positions);
+    canvasRenderer.shadowMap.needsUpdate = true;
   }
 
   function buildCitySquads(squadMaterials, barracksLevel) {
     const garrison = new THREE.Group();
     for (const [x, z] of [[-0.36, 0.54], [0.36, 0.54]]) {
-      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo);
+      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo, materials);
       soldier.scale.setScalar(0.84);
       soldier.position.set(x, -0.125, z);
       garrison.add(soldier);
@@ -2405,7 +2323,7 @@ export function createMapRenderer(root, state, config, mode) {
 
     const guardGroup = new THREE.Group();
     for (const [x, z] of [[-0.72, -0.52], [0.72, 0.52], [-0.72, 0.52], [0.72, -0.52]]) {
-      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo);
+      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo, materials);
       guard.scale.setScalar(0.75);
       guard.position.set(x, -0.125, z);
       guard.rotation.y = Math.atan2(x, z);
@@ -2416,6 +2334,15 @@ export function createMapRenderer(root, state, config, mode) {
 
   const contactShadow = createContactShadow(THREE);
   const groundBlendMaterial = createFortressGroundBlend(THREE);
+  const groundBlendGeo = new THREE.CircleGeometry(1.38, 18);
+  const tileGeo = new THREE.CircleGeometry(0.84, 18);
+  const pickZoneGeo = new THREE.CircleGeometry(0.98, 14);
+  const pickZoneMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+  const edgeRingGeo = new THREE.RingGeometry(0.78, 0.85, 18);
+  const guardRingGeo = new THREE.RingGeometry(0.92, 1.04, 24);
+  const guardRingMat = new THREE.MeshBasicMaterial({ color: '#b7e586', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+  const selectRingGeo = new THREE.TorusGeometry(1.02, 0.048, 6, 26);
+
   const tileMeshes = [];
   const cityVisuals = new Map();
   for (const city of state.territories) {
@@ -2424,7 +2351,7 @@ export function createMapRenderer(root, state, config, mode) {
     group.position.set(position.x, 0, position.z);
     scene.add(group);
 
-    const groundBlend = new THREE.Mesh(new THREE.CircleGeometry(1.38, 28), groundBlendMaterial);
+    const groundBlend = new THREE.Mesh(groundBlendGeo, groundBlendMaterial);
     groundBlend.rotation.x = -Math.PI / 2;
     groundBlend.position.y = -0.118;
     group.add(groundBlend);
@@ -2437,7 +2364,7 @@ export function createMapRenderer(root, state, config, mode) {
 
     const tileTint = ownerColor(city.owner, config);
     const tile = new THREE.Mesh(
-      new THREE.CircleGeometry(0.84, 28),
+      tileGeo,
       new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })
     );
     tile.rotation.x = -Math.PI / 2;
@@ -2446,10 +2373,7 @@ export function createMapRenderer(root, state, config, mode) {
     group.add(tile);
     tileMeshes.push(tile);
 
-    const pickZone = new THREE.Mesh(
-      new THREE.CircleGeometry(0.98, 20),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
-    );
+    const pickZone = new THREE.Mesh(pickZoneGeo, pickZoneMat);
     pickZone.rotation.x = -Math.PI / 2;
     pickZone.position.y = 0.005;
     pickZone.userData.territoryId = city.id;
@@ -2457,14 +2381,14 @@ export function createMapRenderer(root, state, config, mode) {
     tileMeshes.push(pickZone);
 
     const edgeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.78, 0.85, 28),
+      edgeRingGeo,
       new THREE.MeshBasicMaterial({ color: tileTint, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
     );
     edgeRing.rotation.x = -Math.PI / 2;
     edgeRing.position.y = -0.048;
     group.add(edgeRing);
 
-    const fortress = createFortress(THREE, city.owner, config, city.level, surfaceMaps);
+    const fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats);
     fortress.position.y = -0.112;
     group.add(fortress);
 
@@ -2477,17 +2401,14 @@ export function createMapRenderer(root, state, config, mode) {
     guardGroup.visible = false;
     group.add(guardGroup);
 
-    const guardRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.92, 1.04, 36),
-      new THREE.MeshBasicMaterial({ color: '#b7e586', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
-    );
+    const guardRing = new THREE.Mesh(guardRingGeo, guardRingMat);
     guardRing.rotation.x = -Math.PI / 2;
     guardRing.position.y = -0.035;
     guardRing.visible = false;
     group.add(guardRing);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.02, 0.048, 8, 40),
+      selectRingGeo,
       new THREE.MeshBasicMaterial({ color: '#f3d27d', transparent: true, opacity: 0.92 })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -2530,10 +2451,9 @@ export function createMapRenderer(root, state, config, mode) {
     siteShadow.scale.set(site.type === 'wood' ? 1.15 : 0.85, site.type === 'wood' ? 0.95 : 0.7, 1);
     group.add(siteShadow);
     if (site.type === 'wood') {
-      const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.18, 7), materials.trunk);
+      const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.18, 6), materials.trunk);
       stump.position.set(0, 0.09, 0);
       stump.visible = false;
-      stump.castShadow = true;
       group.add(stump);
       group.userData.stump = stump;
       for (const [x, z, scale] of [[-0.28, 0.04, 0.78], [0.19, -0.08, 0.94], [0.04, 0.33, 0.64]]) {
@@ -2596,6 +2516,15 @@ export function createMapRenderer(root, state, config, mode) {
   let viewHeight = 22;
   const MIN_VIEW_HEIGHT = 11;
   const MAX_VIEW_HEIGHT = 44;
+
+  /* Camera View Bounds Helper for Frustum Culling & LOD */
+  let halfViewX = 12;
+  let halfViewZ = 16;
+
+  function isWithinView(wx, wz, pad = 3.5) {
+    return Math.abs(wx - cameraTarget.x) <= halfViewX + pad
+      && Math.abs(wz - cameraTarget.z) <= halfViewZ + pad;
+  }
 
   function applyZoomScale(factor) {
     panVelocityX = 0;
@@ -2692,7 +2621,6 @@ export function createMapRenderer(root, state, config, mode) {
       return false;
     }
 
-    // Find nearest player-owned city as scout origin
     const ownedCities = state.territories.filter((c) => c.owner === PLAYER_FACTION);
     if (ownedCities.length === 0) return false;
 
@@ -2902,6 +2830,7 @@ export function createMapRenderer(root, state, config, mode) {
     sun.position.set(cameraTarget.x - 14, 24, cameraTarget.z + 15);
     sun.target.position.set(cameraTarget.x, 0, cameraTarget.z);
     sun.target.updateMatrixWorld();
+    canvasRenderer.shadowMap.needsUpdate = true;
   }
 
   function focusHomeCity() {
@@ -2922,14 +2851,20 @@ export function createMapRenderer(root, state, config, mode) {
   buttons.home.addEventListener('click', focusHomeCity);
 
   function syncCityVisuals() {
+    const zoomedFar = viewHeight > 29;
+    const zoomedUltraFar = viewHeight > 36;
+    let shadowDirty = false;
+
     for (const city of state.territories) {
       const visual = cityVisuals.get(city.id);
       if (!visual) continue;
       const position = cityWorldPosition(city);
       visual.group.position.set(position.x, 0, position.z);
+
+      const inView = isWithinView(position.x, position.z, 3.2);
+      visual.group.visible = inView;
+
       const cityTint = ownerColor(city.owner, config);
-      visual.tile.material.color.set(cityTint);
-      visual.edgeRing.material.color.set(cityTint);
       const region = territoryRegions.get(city.id);
       if (region && (region.owner !== city.owner || region.tint !== cityTint)) {
         region.owner = city.owner;
@@ -2937,20 +2872,32 @@ export function createMapRenderer(root, state, config, mode) {
         region.fill.material.color.set(cityTint);
         region.fill.material.opacity = city.owner === 'neutral' ? 0.025 : city.owner === PLAYER_FACTION ? 0.1 : 0.07;
         region.line.material.color.set(cityTint);
+        shadowDirty = true;
       }
-      if (region) {
-        region.line.material.opacity = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId
-          ? 0.95 : city.owner === 'neutral' ? 0.22 : 0.68;
-      }
-      visual.ring.visible = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId;
-      visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === state.pendingSourceId ? '#f2cf72' : '#7ce7c1');
 
+      if (!inView) continue;
+
+      visual.tile.material.color.set(cityTint);
+      visual.edgeRing.material.color.set(cityTint);
+
+      const isSelected = city.id === state.selectedSource || city.id === state.selectedTarget || city.id === state.pendingSourceId;
+      if (region) {
+        region.line.material.opacity = isSelected ? 0.95 : city.owner === 'neutral' ? 0.22 : 0.68;
+      }
+      visual.ring.visible = isSelected;
+      if (isSelected) {
+        visual.ring.material.color.set(city.id === state.selectedTarget ? '#f6b95a' : city.id === state.pendingSourceId ? '#f2cf72' : '#7ce7c1');
+        const selectedPulse = 1 + Math.sin(elapsed * 3.5 + 0.2) * 0.045;
+        visual.ring.scale.setScalar(selectedPulse);
+      }
+
+      /* LOD: Hide small garrison & guard soldiers when zoomed out far */
       const currentSkinTier = getBarracksSkinInfo(city.barracksLevel || 1).tier;
       if (visual.barracksSkinTier !== currentSkinTier) {
         visual.group.remove(visual.garrison);
         visual.group.remove(visual.guardGroup);
-        disposeObjectTree(visual.garrison);
-        disposeObjectTree(visual.guardGroup);
+        disposeObjectTree(visual.garrison, sharedFortMatSet);
+        disposeObjectTree(visual.guardGroup, sharedFortMatSet);
         const rebuilt = buildCitySquads(visual.squadMaterials, city.barracksLevel || 1);
         visual.garrison = rebuilt.garrison;
         visual.guardGroup = rebuilt.guardGroup;
@@ -2959,44 +2906,37 @@ export function createMapRenderer(root, state, config, mode) {
         visual.barracksSkinTier = currentSkinTier;
       }
 
+      visual.garrison.visible = !zoomedFar;
       const revealed = isCityIntelVisible(city);
       const guardCount = Math.floor(city.guardUnits || 0);
-      visual.guardGroup.visible = revealed && guardCount > 0;
+      visual.guardGroup.visible = !zoomedFar && revealed && guardCount > 0;
       visual.guardRing.visible = revealed && guardCount > 0;
-      if (revealed && guardCount > 0) {
+      if (visual.guardGroup.visible) {
         visual.guardGroup.children.forEach((guard, idx) => {
           guard.visible = idx < Math.min(4, guardCount);
-          guard.position.y = -0.125 + Math.abs(Math.sin(elapsed * 2.4 + idx)) * 0.012;
         });
       }
 
       if (visual.fortressLevel !== city.level) {
         visual.group.remove(visual.fortress);
-        disposeObjectTree(visual.fortress);
-        visual.fortress = createFortress(THREE, city.owner, config, city.level, surfaceMaps);
+        disposeObjectTree(visual.fortress, sharedFortMatSet);
+        visual.fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats);
         visual.fortress.position.y = -0.112;
         visual.group.add(visual.fortress);
         visual.fortressLevel = city.level;
+        shadowDirty = true;
       }
       const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
       visual.fortress.scale.setScalar(Math.min(1.22, 0.92 + Math.max(0, city.level - 1) * 0.018));
       visual.fortress.userData.body.scale.set(1, bodyScale, 1);
-      const tallestDetail = city.level >= 5 ? 2.15 : city.level >= 4 ? 1.95 : city.level >= 3 ? 1.4 : city.level >= 2 ? 1.4 : 0.9;
-      const labelClearance = tallestDetail * bodyScale * visual.fortress.scale.y + 0.45;
-      visual.label.sprite.position.y = Math.max(1.92 + Math.max(0, bodyScale - 0.76) * 1.75, labelClearance);
-      const torchFlicker = 1.35 + Math.sin(elapsed * 8 + city.x * 0.1) * 0.38;
-      visual.fortress.userData.torchMaterial.emissiveIntensity = torchFlicker;
-      for (const torch of visual.fortress.userData.torches) {
-        const glowScale = 0.9 + Math.sin(elapsed * 7 + city.y * 0.1) * 0.1;
-        torch.scale.setScalar(glowScale);
+
+      /* LOD: Skip flag cloth wave math when zoomed far */
+      if (!zoomedFar) {
+        for (const flag of visual.fortress.userData.flagCloths) {
+          flag.rotation.y = Math.sin(elapsed * 3.2 + flag.userData.wavePhase) * 0.2;
+        }
       }
-      for (const flag of visual.fortress.userData.flagCloths) {
-        flag.rotation.y = Math.sin(elapsed * 3.2 + flag.userData.wavePhase) * 0.2;
-        flag.rotation.z = Math.sin(elapsed * 2.4 + flag.userData.wavePhase) * 0.06;
-      }
-      const selectedPulse = 1 + Math.sin(elapsed * 3.5 + 0.2) * 0.045;
-      visual.ring.scale.setScalar(selectedPulse);
-      visual.ring.material.opacity = 0.72 + Math.sin(elapsed * 3.5) * 0.18;
+
       const factionTint = ownerColor(city.owner, config);
       if (visual.owner !== city.owner || visual.factionTint !== factionTint) {
         visual.owner = city.owner;
@@ -3005,17 +2945,29 @@ export function createMapRenderer(root, state, config, mode) {
         visual.squadMaterials.soldierBody.color.set(factionTint);
         visual.squadMaterials.helmet.color.set(factionTint);
       }
-      const actionMarker = mode !== 'play' ? null
-        : isProtectedCapital(state, city) ? 'capital'
-          : city.owner !== PLAYER_FACTION ? (getAttackAvailability(state, city).canAttack ? 'attackable' : 'blocked')
-            : null;
-      const displayUnits = revealed ? `${Math.floor(city.units)} quân` : '??? quân';
-      const guardLabel = revealed && guardCount ? ` · ${guardCount} gác` : '';
-      const cacheKey = `${city.name}|${displayUnits}|${guardLabel}|${city.level}|${city.owner}|${factionTint}|${actionMarker || ''}`;
-      if (cacheKey !== visual.cacheKey) {
-        paintLabel(visual.label, city.name, `${displayUnits}${guardLabel} · C${city.level}`, ownerColor(city.owner, config), actionMarker);
-        visual.cacheKey = cacheKey;
+
+      /* LOD: Hide non-selected labels when ultra zoomed out to prevent 81-sprite bottleneck */
+      visual.label.sprite.visible = !zoomedUltraFar || isSelected || city.owner === PLAYER_FACTION;
+      if (visual.label.sprite.visible) {
+        const tallestDetail = city.level >= 5 ? 2.15 : city.level >= 4 ? 1.95 : city.level >= 3 ? 1.4 : city.level >= 2 ? 1.4 : 0.9;
+        const labelClearance = tallestDetail * bodyScale * visual.fortress.scale.y + 0.45;
+        visual.label.sprite.position.y = Math.max(1.92 + Math.max(0, bodyScale - 0.76) * 1.75, labelClearance);
+        const actionMarker = mode !== 'play' ? null
+          : isProtectedCapital(state, city) ? 'capital'
+            : city.owner !== PLAYER_FACTION ? (getAttackAvailability(state, city).canAttack ? 'attackable' : 'blocked')
+              : null;
+        const displayUnits = revealed ? `${Math.floor(city.units)} quân` : '??? quân';
+        const guardLabel = revealed && guardCount ? ` · ${guardCount} gác` : '';
+        const cacheKey = `${city.name}|${displayUnits}|${guardLabel}|${city.level}|${city.owner}|${factionTint}|${actionMarker || ''}`;
+        if (cacheKey !== visual.cacheKey) {
+          paintLabel(visual.label, city.name, `${displayUnits}${guardLabel} · C${city.level}`, ownerColor(city.owner, config), actionMarker);
+          visual.cacheKey = cacheKey;
+        }
       }
+    }
+
+    if (shadowDirty) {
+      canvasRenderer.shadowMap.needsUpdate = true;
     }
   }
 
@@ -3043,8 +2995,8 @@ export function createMapRenderer(root, state, config, mode) {
     group.userData.workerMaterials = workerMaterials;
     group.userData.factionId = factionId;
     group.userData.labelCache = '';
-    group.userData.label = makeRoundedLabel(THREE, 180, 64);
-    group.userData.label.sprite.scale.set(1.1, 0.4, 1);
+    group.userData.label = makeRoundedLabel(THREE, 160, 56);
+    group.userData.label.sprite.scale.set(1.05, 0.36, 1);
     group.userData.label.sprite.position.set(0, 1.25, 0);
     const workerTitle = team.type === 'wood' ? 'TIỀU PHU' : team.type === 'farm' ? 'NÔNG DÂN' : 'THỢ SĂN';
     const workerTint = ownerColor(factionId, config);
@@ -3091,6 +3043,7 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function syncWorkerVisuals() {
+    const zoomedFar = viewHeight > 29;
     const currentIds = new Set(state.workerTeams.map((team) => team.id));
     for (const [id, visual] of workerVisuals) {
       if (!currentIds.has(id)) {
@@ -3132,20 +3085,32 @@ export function createMapRenderer(root, state, config, mode) {
         z = from.z + (to.z - from.z) * progress;
         facingAngle = Math.atan2(to.x - from.x, to.z - from.z);
       }
-      visual.position.set(x, -0.12 + Math.abs(Math.sin(elapsed * 5 + team.id)) * 0.025, z);
+
+      const inView = isWithinView(x, z, 2.5);
+      visual.visible = inView;
+      if (!inView) continue;
+
+      visual.position.set(x, -0.12 + (zoomedFar ? 0 : Math.abs(Math.sin(elapsed * 5 + team.id)) * 0.025), z);
       visual.rotation.y = isTravelling ? facingAngle : (team.type === 'wood' ? Math.sin(elapsed * 2 + team.id) * 0.16 : Math.PI / 2);
-      animateWarriorPose(visual.userData.model, elapsed + team.id, isTravelling, team.status === 'working');
-      const label = visual.userData.label;
-      const status = team.status === 'returning' ? `ĐANG VỀ ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
-        : team.status === 'travelling' ? (team.travelFrom ? `TÌM BÃI · ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}` : 'ĐANG ĐI')
-          : team.status === 'waiting' ? `CHỜ · ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
-            : `THU ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`;
-      const labelKey = `${team.type}|${team.factionId || PLAYER_FACTION}|${status}`;
-      if (labelKey !== visual.userData.labelCache) {
-        const workerTitle = team.type === 'wood' ? 'TIỀU PHU' : team.type === 'farm' ? 'NÔNG DÂN' : 'THỢ SĂN';
-        const workerTint = ownerColor(team.factionId || PLAYER_FACTION, config);
-        paintLabel(label, workerTitle, status, workerTint);
-        visual.userData.labelCache = labelKey;
+
+      if (!zoomedFar) {
+        animateWarriorPose(visual.userData.model, elapsed + team.id, isTravelling, team.status === 'working');
+      }
+
+      visual.userData.label.sprite.visible = !zoomedFar && (team.factionId || PLAYER_FACTION) === PLAYER_FACTION;
+      if (visual.userData.label.sprite.visible) {
+        const label = visual.userData.label;
+        const status = team.status === 'returning' ? `VỀ ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
+          : team.status === 'travelling' ? 'ĐANG ĐI'
+            : team.status === 'waiting' ? `CHỜ · ${Math.floor(team.carried || 0)}`
+              : `THU ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`;
+        const labelKey = `${team.type}|${team.factionId || PLAYER_FACTION}|${status}`;
+        if (labelKey !== visual.userData.labelCache) {
+          const workerTitle = team.type === 'wood' ? 'TIỀU PHU' : team.type === 'farm' ? 'NÔNG DÂN' : 'THỢ SĂN';
+          const workerTint = ownerColor(team.factionId || PLAYER_FACTION, config);
+          paintLabel(label, workerTitle, status, workerTint);
+          visual.userData.labelCache = labelKey;
+        }
       }
     }
   }
@@ -3190,8 +3155,8 @@ export function createMapRenderer(root, state, config, mode) {
     group.userData.warriors = warriors;
     group.userData.horseModel = horseModel;
     group.userData.marchMats = marchMats;
-    group.userData.label = makeRoundedLabel(THREE, 180, 64);
-    group.userData.label.sprite.scale.set(1.05, 0.38, 1);
+    group.userData.label = makeRoundedLabel(THREE, 160, 56);
+    group.userData.label.sprite.scale.set(1.05, 0.36, 1);
     group.userData.label.sprite.position.set(0, 1.15, 0);
     const unitTag = bLvl >= 4 ? 'CẤM VỆ' : bLvl === 3 ? 'KỴ GIÁP' : bLvl === 2 ? 'GIÁP SẮT' : 'DÂN BINH';
     paintLabel(group.userData.label, `${march.troops}`, `${unitTag} · C${bLvl}`, tint);
@@ -3201,6 +3166,7 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function syncMarchVisuals() {
+    const zoomedFar = viewHeight > 29;
     const currentIds = new Set(state.marches.map((march) => march.id));
     for (const [id, visual] of marchVisuals) {
       if (!currentIds.has(id)) {
@@ -3229,20 +3195,26 @@ export function createMapRenderer(root, state, config, mode) {
       const from = worldPosition(source);
       const to = worldPosition(target);
       const progress = Math.max(0, Math.min(1, march.elapsed / march.duration));
-      const wobble = Math.abs(Math.sin(elapsed * 11 + march.id)) * 0.045;
       const mx = from.x + (to.x - from.x) * progress;
       const mz = from.z + (to.z - from.z) * progress;
+
+      const inView = isWithinView(mx, mz, 2.5);
+      visual.visible = inView;
+      if (!inView) continue;
+
+      const wobble = zoomedFar ? 0 : Math.abs(Math.sin(elapsed * 11 + march.id)) * 0.045;
       visual.position.set(mx, -0.11 + wobble, mz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
 
-      if (visual.userData.horseModel) {
-        animateHorsePose(visual.userData.horseModel, elapsed + march.id);
-      } else {
-        visual.userData.warriors.forEach((w, idx) => animateWarriorPose(w, elapsed + march.id + idx * 0.7, true, false));
-      }
-
-      if (Math.random() < 0.2) {
-        spawnSmokePuff(mx + (Math.random() - 0.5) * 0.25, 0.04, mz + (Math.random() - 0.5) * 0.25, true);
+      if (!zoomedFar) {
+        if (visual.userData.horseModel) {
+          animateHorsePose(visual.userData.horseModel, elapsed + march.id);
+        } else {
+          visual.userData.warriors.forEach((w, idx) => animateWarriorPose(w, elapsed + march.id + idx * 0.7, true, false));
+        }
+        if (Math.random() < 0.1) {
+          spawnSmokePuff(mx + (Math.random() - 0.5) * 0.25, 0.04, mz + (Math.random() - 0.5) * 0.25, true);
+        }
       }
     }
   }
@@ -3258,7 +3230,7 @@ export function createMapRenderer(root, state, config, mode) {
     horse.scale.setScalar(0.82);
     group.add(horse);
     group.userData.horseModel = horse;
-    const label = makeRoundedLabel(THREE, 180, 64);
+    const label = makeRoundedLabel(THREE, 160, 56);
     label.sprite.scale.set(1.05, 0.36, 1);
     label.sprite.position.set(0, 1.15, 0);
     paintLabel(label, 'TRINH SÁT', 'DÒ THÁM', '#7ce7c1');
@@ -3278,7 +3250,6 @@ export function createMapRenderer(root, state, config, mode) {
     }
     for (let i = scouts.length - 1; i >= 0; i -= 1) {
       const scout = scouts[i];
-      // Advance self-dispatched scouts smoothly if core loop didn't increment them
       if (typeof scout.id === 'string' && scout.id.startsWith('scout_')) {
         scout.elapsed = (scout.elapsed || 0) + deltaSeconds;
         if (scout.elapsed >= scout.duration) {
@@ -3307,21 +3278,29 @@ export function createMapRenderer(root, state, config, mode) {
       const from = worldPosition(source);
       const to = worldPosition(target);
       const progress = Math.max(0, Math.min(1, scout.elapsed / Math.max(0.1, scout.duration)));
-      const wobble = Math.abs(Math.sin(elapsed * 14 + i)) * 0.06;
       const sx = from.x + (to.x - from.x) * progress;
       const sz = from.z + (to.z - from.z) * progress;
+      visual.visible = isWithinView(sx, sz, 2.5);
+      if (!visual.visible) continue;
+
+      const wobble = Math.abs(Math.sin(elapsed * 14 + i)) * 0.06;
       visual.position.set(sx, -0.11 + wobble, sz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       animateHorsePose(visual.userData.horseModel, elapsed * 1.25 + i);
 
-      if (Math.random() < 0.25) {
+      if (Math.random() < 0.15) {
         spawnSmokePuff(sx, 0.03, sz, true);
       }
     }
   }
 
   function syncNatureAnimations() {
+    const zoomedFar = viewHeight > 29;
     for (const group of siteVisuals.values()) {
+      const inView = isWithinView(group.position.x, group.position.z, 2.5);
+      group.visible = inView;
+      if (!inView) continue;
+
       const site = state.resourceSites.find((entry) => entry.id === group.userData.siteId);
       const hasStock = Boolean(site && site.stock > 0);
       if (site?.type === 'food') {
@@ -3330,36 +3309,38 @@ export function createMapRenderer(root, state, config, mode) {
       }
       if (group.userData.farmCropGroup) {
         const field = group.userData.farmCropGroup;
-        field.rotation.z = Math.sin(elapsed * 1.2 + field.userData.phase) * 0.018;
+        if (!zoomedFar) field.rotation.z = Math.sin(elapsed * 1.2 + field.userData.phase) * 0.018;
         for (const crop of field.userData.crops || []) crop.visible = hasStock;
       }
       for (const tree of group.userData.trees || []) {
         tree.visible = hasStock;
-        const sway = Math.sin(elapsed * 1.35 + tree.userData.swayPhase) * 0.055;
-        tree.rotation.z = sway;
-        tree.userData.lowerCanopy.rotation.x = Math.sin(elapsed * 1.1 + tree.userData.swayPhase) * 0.025;
-        tree.userData.upperCanopy.rotation.z = -sway * 0.55;
+        if (!zoomedFar && hasStock) {
+          tree.rotation.z = Math.sin(elapsed * 1.35 + tree.userData.swayPhase) * 0.045;
+        }
       }
       if (group.userData.stump) group.userData.stump.visible = !hasStock;
-      for (const animal of group.userData.animals || []) {
-        animal.position.y = Math.abs(Math.sin(elapsed * 2.2 + animal.userData.phase)) * 0.025;
-        animal.rotation.z = Math.sin(elapsed * 1.4 + animal.userData.phase) * 0.025;
+      if (!zoomedFar) {
+        for (const animal of group.userData.animals || []) {
+          animal.position.y = Math.abs(Math.sin(elapsed * 2.2 + animal.userData.phase)) * 0.025;
+        }
       }
     }
   }
 
   function syncAtmosphericEffects(deltaSeconds) {
-    smokeSpawnTimer += deltaSeconds;
-    if (smokeSpawnTimer >= 0.3) {
-      smokeSpawnTimer = 0;
-      const nearbyCities = state.territories.filter((c) => {
-        const p = worldPosition(c);
-        return Math.hypot(p.x - cameraTarget.x, p.z - cameraTarget.z) < 22;
-      });
-      if (nearbyCities.length > 0) {
-        const pick = nearbyCities[Math.floor(Math.random() * nearbyCities.length)];
-        const p = worldPosition(pick);
-        spawnSmokePuff(p.x - 0.16, 0.85, p.z - 0.1, false);
+    if (viewHeight <= 32) {
+      smokeSpawnTimer += deltaSeconds;
+      if (smokeSpawnTimer >= 0.45) {
+        smokeSpawnTimer = 0;
+        const nearbyCities = state.territories.filter((c) => {
+          const p = worldPosition(c);
+          return isWithinView(p.x, p.z, 0);
+        });
+        if (nearbyCities.length > 0) {
+          const pick = nearbyCities[Math.floor(Math.random() * nearbyCities.length)];
+          const p = worldPosition(pick);
+          spawnSmokePuff(p.x - 0.16, 0.85, p.z - 0.1, false);
+        }
       }
     }
 
@@ -3378,20 +3359,20 @@ export function createMapRenderer(root, state, config, mode) {
       puff.position.z += u.vz * deltaSeconds;
       const s = u.startScale + (u.endScale - u.startScale) * t;
       puff.scale.setScalar(s);
-      puff.material.opacity = (1 - t) * 0.28;
+      puff.material.opacity = (1 - t) * 0.25;
     }
   }
 
   function createImpactVisual(effect) {
     const group = new THREE.Group();
     const ringMaterial = new THREE.MeshBasicMaterial({ color: effect.kind === 'capture' ? '#ffe58b' : ownerColor(effect.factionId, config), transparent: true, opacity: 1, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 5, 36), ringMaterial);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 5, 24), ringMaterial);
     ring.rotation.x = -Math.PI / 2;
     group.add(ring);
     const sparks = [];
     const sparkMaterial = new THREE.MeshBasicMaterial({ color: effect.kind === 'capture' ? '#fff0b0' : ownerColor(effect.factionId, config), transparent: true, opacity: 1, depthWrite: false });
-    const sparkGeometry = new THREE.SphereGeometry(0.07, 6, 5);
-    for (let i = 0; i < 8; i += 1) {
+    const sparkGeometry = new THREE.SphereGeometry(0.07, 5, 4);
+    for (let i = 0; i < 6; i += 1) {
       const spark = new THREE.Mesh(sparkGeometry, sparkMaterial.clone());
       group.add(spark);
       sparks.push(spark);
@@ -3416,7 +3397,6 @@ export function createMapRenderer(root, state, config, mode) {
         const isPlayerAttack = effect.factionId === PLAYER_FACTION;
         const isPlayerDefend = target?.owner === PLAYER_FACTION && !isPlayerAttack;
 
-        // Play intense battle clash audio
         if (isPlayerAttack || isPlayerDefend) {
           soundEngine.playBattleClash();
         }
@@ -3696,9 +3676,6 @@ export function createMapRenderer(root, state, config, mode) {
     hud.fields.cityInterior.classList.remove('show');
   }
 
-  /* ==========================================================================
-   * FIX OUTER "VÀO THÀNH" BUTTON & MODAL "VÀO THẾ GIỚI NỘI THÀNH" BUTTON
-   * ======================================================================== */
   buttons.enterCity.addEventListener('click', (e) => {
     e.stopPropagation();
     openCityInterior(state.selectedSource);
@@ -3716,8 +3693,10 @@ export function createMapRenderer(root, state, config, mode) {
     const width = Math.max(1, root.clientWidth || GAME_WIDTH);
     const height = Math.max(1, root.clientHeight || GAME_HEIGHT);
     const aspect = width / height;
-    camera.left = -viewHeight * aspect / 2;
-    camera.right = viewHeight * aspect / 2;
+    halfViewX = (viewHeight * aspect) / 2;
+    halfViewZ = (viewHeight / 2) * 1.25;
+    camera.left = -halfViewX;
+    camera.right = halfViewX;
     camera.top = viewHeight / 2;
     camera.bottom = -viewHeight / 2;
     camera.updateProjectionMatrix();
@@ -3735,7 +3714,8 @@ export function createMapRenderer(root, state, config, mode) {
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(tileMeshes, false).find((entry) => entry.object.userData.territoryId);
+    const visiblePickables = tileMeshes.filter((m) => m.parent?.visible && m.visible);
+    const hit = raycaster.intersectObjects(visiblePickables, false).find((entry) => entry.object.userData.territoryId);
     return hit ? hit.object.userData.territoryId : null;
   }
 
@@ -3815,7 +3795,11 @@ export function createMapRenderer(root, state, config, mode) {
     syncCityModal();
     syncCityInterior();
     hud.victory.classList.toggle('show', Boolean(state.winner));
-    canvasRenderer.render(scene, camera);
+
+    /* Skip expensive 3D WebGL scene render when full-screen City Interior is open */
+    if (!interiorCityId) {
+      canvasRenderer.render(scene, camera);
+    }
   }
 
   function destroy() {

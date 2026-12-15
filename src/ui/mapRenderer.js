@@ -4232,21 +4232,44 @@ export function createMapRenderer(root, state, config, mode) {
   }
   rafId = requestAnimationFrame(internalRenderLoop);
 
+ function renderEntry(deltaSeconds = 1 / 60) {
+    if (!externalLoopActive) {
+      externalLoopActive = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+    renderFrame(deltaSeconds);
+  }
+
   return {
     canvas,
     hud,
     buttons,
+    render: renderEntry,
+    update: renderEntry,
+    pickCity: pickTerritory,
     pickTerritory,
-    groundPoint,
+    panBy: panByPixels,
     panByPixels,
+    flingPan(vx, vz) {
+      panVelocityX = vx;
+      panVelocityZ = vz;
+    },
     setPanVelocity(vx, vz) {
       panVelocityX = vx;
       panVelocityZ = vz;
     },
+    screenToWorld: groundPoint,
+    groundPoint,
+    worldToMap: mapPosition,
+    mapPosition,
+    focusHome: focusHomeCity,
+    focusHomeCity,
     zoomBy(scaleDelta) {
       applyZoomScale(scaleDelta);
     },
-    focusHomeCity,
     openCityModal,
     closeCityModal,
     gatherNearbyTroops,
@@ -4262,17 +4285,6 @@ export function createMapRenderer(root, state, config, mode) {
     closeCityInterior,
     getInteriorCityId() {
       return interiorCityId;
-    },
-    mapPosition,
-    update(deltaSeconds = 1 / 60) {
-      if (!externalLoopActive) {
-        externalLoopActive = true;
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      }
-      renderFrame(deltaSeconds);
     },
     showVictory,
     destroy() {

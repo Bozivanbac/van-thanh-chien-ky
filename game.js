@@ -1061,5 +1061,4 @@ async function run(mode) {
     renderer.destroy();
   };
 }
-
 window.run = run;

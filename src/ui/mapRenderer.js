@@ -328,9 +328,6 @@ function ownerLabel(owner) {
   return `Lãnh chúa ${BOT_LABELS[owner] || 'Địch'}`;
 }
 
-/* ============================================================================
- * PROCEDURAL PBR TEXTURES (Stone Bump, Wood Grain, Ground Normal/Roughness)
- * ========================================================================== */
 function createProceduralSurfaceMaps(THREE) {
   const makeCanvas = (size, drawFn) => {
     const c = document.createElement('canvas');
@@ -361,12 +358,6 @@ function createProceduralSurfaceMaps(THREE) {
         ctx.fillRect(bx + 2, by + 2, colW - 4, rowH - 4);
       }
     }
-    for (let i = 0; i < 1600; i += 1) {
-      const nx = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * s;
-      const ny = (Math.sin(i * 78.233) * 29183.123 % 1 + 1) % 1 * s;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
-      ctx.fillRect(nx, ny, 2, 2);
-    }
   });
   stoneBump.repeat.set(2, 2);
 
@@ -379,32 +370,9 @@ function createProceduralSurfaceMaps(THREE) {
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(x, 0, 2, s);
     }
-    ctx.fillStyle = 'rgba(25,25,25,0.45)';
-    for (let p = 0; p < 6; p += 1) {
-      ctx.fillRect(p * (s / 6), 0, 2, s);
-    }
   });
 
-  const terrainBump = makeCanvas(512, (ctx, s) => {
-    const img = ctx.createImageData(s, s);
-    for (let y = 0; y < s; y += 1) {
-      for (let x = 0; x < s; x += 1) {
-        const n = Math.sin(x * 0.19 + y * 0.13) * 0.35
-          + Math.cos(x * 0.43 - y * 0.37) * 0.35
-          + Math.sin((x + y) * 0.91) * 0.3;
-        const val = Math.floor(128 + n * 58);
-        const idx = (y * s + x) * 4;
-        img.data[idx] = val;
-        img.data[idx + 1] = val;
-        img.data[idx + 2] = val;
-        img.data[idx + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-  });
-  terrainBump.repeat.set(18, 18);
-
-  return { stoneBump, woodBump, terrainBump };
+  return { stoneBump, woodBump };
 }
 
 function createSoftParticleTexture(THREE) {
@@ -767,77 +735,6 @@ function createIslandLayer(THREE, scene, options) {
   island.receiveShadow = receiveShadow;
   scene.add(island);
   return island;
-}
-
-function createScenicHillsAndRocks(THREE, scene, territories, surfaceMaps) {
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: '#787564',
-    roughness: 0.94,
-    metalness: 0.04,
-    bumpMap: surfaceMaps.stoneBump,
-    bumpScale: 0.035
-  });
-  const hillMat = new THREE.MeshStandardMaterial({
-    color: '#5a7d44',
-    roughness: 0.96,
-    bumpMap: surfaceMaps.terrainBump,
-    bumpScale: 0.025
-  });
-  const snowPeakMat = new THREE.MeshStandardMaterial({
-    color: '#cfd6cf',
-    roughness: 0.78
-  });
-
-  const cityPos = territories.map((c) => worldPosition(c));
-  const isNearCity = (x, z, minDist) => cityPos.some((p) => Math.hypot(p.x - x, p.z - z) < minDist);
-
-  const scenicGroup = new THREE.Group();
-  const hillSpots = [
-    [-28, -22, 2.8, 1.35], [27, -23, 3.1, 1.5], [-29, 21, 2.9, 1.4], [28, 22, 2.7, 1.25],
-    [-14, -31, 2.5, 1.2], [15, 31, 2.6, 1.3], [-32, -2, 2.4, 1.15], [32, 3, 2.5, 1.2],
-    [-11, 13, 1.7, 0.65], [12, -12, 1.8, 0.7], [-17, -9, 1.6, 0.6], [17, 10, 1.75, 0.68]
-  ];
-
-  for (let i = 0; i < hillSpots.length; i += 1) {
-    const [hx, hz, r, h] = hillSpots[i];
-    if (isNearCity(hx, hz, 3.4)) continue;
-    const mound = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), hillMat);
-    mound.position.set(hx, -0.13 + h * 0.42, hz);
-    mound.rotation.y = i * 0.9;
-    mound.castShadow = true;
-    mound.receiveShadow = true;
-    scenicGroup.add(mound);
-
-    if (h >= 1.35) {
-      const crag = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.34, 0), rockMat);
-      crag.position.set(hx + r * 0.12, -0.13 + h * 0.74, hz - r * 0.08);
-      crag.scale.set(1.1, 1.45, 0.95);
-      crag.castShadow = true;
-      scenicGroup.add(crag);
-
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(r * 0.24, h * 0.26, 7), snowPeakMat);
-      peak.position.set(hx + r * 0.12, -0.13 + h * 0.95, hz - r * 0.08);
-      scenicGroup.add(peak);
-    }
-  }
-
-  for (let i = 0; i < 65; i += 1) {
-    const ang = (i / 65) * Math.PI * 2;
-    const dist = 36.2 + Math.sin(i * 5.3) * 2.1;
-    const rx = Math.cos(ang) * dist;
-    const rz = Math.sin(ang) * dist;
-    if (isNearCity(rx, rz, 2.8)) continue;
-    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + (i % 4) * 0.11, 0), rockMat);
-    boulder.position.set(rx, -0.12, rz);
-    boulder.rotation.set(i * 0.4, i * 1.1, 0);
-    boulder.scale.set(1.2, 0.75, 1.05);
-    boulder.castShadow = true;
-    boulder.receiveShadow = true;
-    scenicGroup.add(boulder);
-  }
-
-  scene.add(scenicGroup);
-  return scenicGroup;
 }
 
 function createLake(THREE, scene, centerX, centerZ, radiusX, radiusZ, sandMaterial, waterMaterial) {
@@ -1778,8 +1675,7 @@ export function createMapRenderer(root, state, config, mode) {
   const canvas = canvasRenderer.domElement;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#356c8c');
-  scene.fog = new THREE.FogExp2('#4d839e', 0.0085);
+  scene.background = new THREE.Color('#245675');
   const camera = new THREE.OrthographicCamera(-8.58, 8.58, 15.25, -15.25, 0.1, 130);
   camera.position.set(0, 25, 11);
   const cameraTarget = new THREE.Vector3(0, 0, 0);
@@ -1811,51 +1707,20 @@ export function createMapRenderer(root, state, config, mode) {
   const surfaceMaps = createProceduralSurfaceMaps(THREE);
   const particleTex = createSoftParticleTexture(THREE);
 
-  /* Realistic Ocean Shader with Sun Specular Glint & Ripples */
-  let oceanShader = null;
+  /* Clean Smooth Ocean (No laggy polka-dot wave shader) */
   const oceanMaterial = new THREE.MeshStandardMaterial({
-    color: '#23597a',
-    roughness: 0.22,
-    metalness: 0.35
+    color: '#215475',
+    roughness: 0.42,
+    metalness: 0.18
   });
-  oceanMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.uRippleTime = { value: 0 };
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      '#include <common>\nuniform float uRippleTime;\nvarying vec3 vOceanWorldPos;'
-    );
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\ntransformed.z += sin(position.x * 0.62 + uRippleTime * 0.85) * 0.042 + cos(position.y * 0.48 - uRippleTime * 0.68) * 0.036 + sin((position.x + position.y) * 1.15 + uRippleTime * 1.3) * 0.018;\nvOceanWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <common>',
-      '#include <common>\nuniform float uRippleTime;\nvarying vec3 vOceanWorldPos;'
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <dithering_fragment>',
-      `
-      float distFromIsland = length(vOceanWorldPos.xz);
-      float shoreFoam = smoothstep(42.2, 40.3, distFromIsland) * (0.45 + 0.55 * sin(distFromIsland * 4.5 - uRippleTime * 2.6));
-      float glint = pow(max(0.0, sin(vOceanWorldPos.x * 2.4 + uRippleTime * 1.9) * cos(vOceanWorldPos.z * 2.1 - uRippleTime * 1.5)), 12.0);
-      gl_FragColor.rgb += vec3(0.45, 0.62, 0.68) * shoreFoam * 0.36;
-      gl_FragColor.rgb += vec3(1.0, 0.92, 0.74) * glint * 0.28;
-      #include <dithering_fragment>
-      `
-    );
-    oceanShader = shader;
-  };
-  oceanMaterial.customProgramCacheKey = () => 'vanchien-ocean-ultra-v2';
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 190, 72, 72), oceanMaterial);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(210, 210), oceanMaterial);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.32;
   scene.add(ground);
 
   const beachMaterial = new THREE.MeshStandardMaterial({
     color: '#e6d093',
-    roughness: 0.92,
-    bumpMap: surfaceMaps.terrainBump,
-    bumpScale: 0.02
+    roughness: 0.92
   });
   const fallbackTerrain = createFallbackTerrainTexture(THREE, state.territories);
   fallbackTerrain.anisotropy = Math.min(8, canvasRenderer.capabilities.getMaxAnisotropy());
@@ -1863,9 +1728,7 @@ export function createMapRenderer(root, state, config, mode) {
     color: '#ffffff',
     map: fallbackTerrain,
     roughness: 0.94,
-    metalness: 0.02,
-    bumpMap: surfaceMaps.terrainBump,
-    bumpScale: 0.032
+    metalness: 0.02
   });
   const terrainAsset = window.lib?.getAsset?.('island_terrain');
   if (terrainAsset?.url) {
@@ -1879,95 +1742,28 @@ export function createMapRenderer(root, state, config, mode) {
   }
   createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.19, phase: 0.3, material: beachMaterial, receiveShadow: true });
   createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.13, phase: 0.3, material: grassMaterial, receiveShadow: true });
-  createScenicHillsAndRocks(THREE, scene, state.territories, surfaceMaps);
 
   const lakeSand = new THREE.MeshStandardMaterial({ color: '#d6c487', roughness: 0.95, side: THREE.DoubleSide });
-  const lakeWater = new THREE.MeshStandardMaterial({ color: '#3388ab', roughness: 0.16, metalness: 0.42 });
+  const lakeWater = new THREE.MeshStandardMaterial({ color: '#3388ab', roughness: 0.24, metalness: 0.32 });
   createLake(THREE, scene, 0.8, -24.2, 2.2, 0.82, lakeSand, lakeWater);
   createLake(THREE, scene, -24.0, -0.1, 0.78, 1.9, lakeSand, lakeWater);
   createLake(THREE, scene, 24.0, 1.1, 0.78, 1.85, lakeSand, lakeWater);
   createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
   createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
 
-  const waveRingGeometry = new THREE.TorusGeometry(0.42, 0.018, 4, 32);
-  const waveRings = [];
-  for (const [index, point] of [[0, [0.8, -24.0]], [1, [-23.8, -0.2]], [2, [23.8, 1.0]], [3, [-0.7, 24.0]], [4, [-21.5, 16.0]], [5, [21.5, -16.0]]]) {
-    const material = new THREE.MeshBasicMaterial({ color: '#d8f6ff', transparent: true, opacity: 0.32, depthWrite: false });
-    const ring = new THREE.Mesh(waveRingGeometry, material);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(point[0], -0.012, point[1]);
-    ring.userData.phase = index / 6;
-    scene.add(ring);
-    waveRings.push(ring);
-  }
-
-  /* Atmospheric Sun Dust / Fireflies & Soaring Seagulls */
-  const ambientParticleCount = 260;
-  const ambientPositions = new Float32Array(ambientParticleCount * 3);
-  const ambientSeeds = [];
-  for (let i = 0; i < ambientParticleCount; i += 1) {
-    ambientPositions[i * 3] = (Math.random() - 0.5) * 76;
-    ambientPositions[i * 3 + 1] = 0.6 + Math.random() * 4.5;
-    ambientPositions[i * 3 + 2] = (Math.random() - 0.5) * 76;
-    ambientSeeds.push({
-      x: ambientPositions[i * 3],
-      y: ambientPositions[i * 3 + 1],
-      z: ambientPositions[i * 3 + 2],
-      phase: Math.random() * Math.PI * 2,
-      speed: 0.35 + Math.random() * 0.55
-    });
-  }
-  const ambientGeo = new THREE.BufferGeometry();
-  ambientGeo.setAttribute('position', new THREE.BufferAttribute(ambientPositions, 3));
-  const ambientMat = new THREE.PointsMaterial({
-    color: '#fff1c4',
-    map: particleTex,
-    size: 0.24,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const ambientParticles = new THREE.Points(ambientGeo, ambientMat);
-  scene.add(ambientParticles);
-
-  const birds = [];
-  const birdMat = new THREE.MeshStandardMaterial({ color: '#f7f4eb', roughness: 0.6, side: THREE.DoubleSide });
-  const wingGeo = new THREE.PlaneGeometry(0.28, 0.09);
-  for (let i = 0; i < 12; i += 1) {
-    const bird = new THREE.Group();
-    const leftWing = new THREE.Mesh(wingGeo, birdMat);
-    leftWing.position.x = -0.13;
-    const rightWing = new THREE.Mesh(wingGeo, birdMat);
-    rightWing.position.x = 0.13;
-    bird.add(leftWing, rightWing);
-    bird.userData = {
-      centerX: (Math.sin(i * 4.1) * 24),
-      centerZ: (Math.cos(i * 3.7) * 24),
-      radius: 4.5 + (i % 4) * 2.2,
-      height: 5.2 + (i % 3) * 1.4,
-      speed: 0.22 + (i % 5) * 0.04,
-      phase: i * 1.1,
-      leftWing,
-      rightWing
-    };
-    scene.add(bird);
-    birds.push(bird);
-  }
-
-  /* Chimney Smoke Puffs & March Dust System */
+  /* Lightweight Chimney Smoke Puffs & March Dust System */
   const smokePool = [];
   const smokeMat = new THREE.SpriteMaterial({
     map: particleTex,
     color: '#e8e4dc',
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.28,
     depthWrite: false
   });
-  for (let i = 0; i < 42; i += 1) {
+  for (let i = 0; i < 32; i += 1) {
     const puff = new THREE.Sprite(smokeMat.clone());
     puff.visible = false;
-    puff.userData = { active: false, age: 0, maxAge: 2.6, vx: 0, vy: 0, vz: 0 };
+    puff.userData = { active: false, age: 0, maxAge: 2.4, vx: 0, vy: 0, vz: 0 };
     scene.add(puff);
     smokePool.push(puff);
   }
@@ -1979,18 +1775,18 @@ export function createMapRenderer(root, state, config, mode) {
     puff.visible = true;
     puff.position.set(x, y, z);
     puff.material.color.set(isDust ? '#cbb894' : '#ebe7df');
-    puff.material.opacity = isDust ? 0.34 : 0.28;
-    const startScale = isDust ? 0.22 : 0.26;
+    puff.material.opacity = isDust ? 0.32 : 0.26;
+    const startScale = isDust ? 0.2 : 0.24;
     puff.scale.setScalar(startScale);
     puff.userData = {
       active: true,
       age: 0,
-      maxAge: isDust ? 0.95 : 2.8,
+      maxAge: isDust ? 0.85 : 2.5,
       startScale,
-      endScale: isDust ? 0.58 : 0.92,
-      vx: (Math.random() - 0.5) * 0.14 + (isDust ? 0 : 0.12),
-      vy: isDust ? 0.24 : 0.48,
-      vz: (Math.random() - 0.5) * 0.14
+      endScale: isDust ? 0.52 : 0.85,
+      vx: (Math.random() - 0.5) * 0.12 + (isDust ? 0 : 0.1),
+      vy: isDust ? 0.22 : 0.44,
+      vz: (Math.random() - 0.5) * 0.12
     };
   }
 
@@ -2708,7 +2504,7 @@ export function createMapRenderer(root, state, config, mode) {
       visual.position.set(mx, -0.1 + wobble, mz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
 
-      if (Math.random() < 0.25) {
+      if (Math.random() < 0.2) {
         spawnSmokePuff(mx + (Math.random() - 0.5) * 0.25, 0.04, mz + (Math.random() - 0.5) * 0.25, true);
       }
     }
@@ -2760,7 +2556,7 @@ export function createMapRenderer(root, state, config, mode) {
       visual.position.set(sx, -0.1 + wobble, sz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
 
-      if (Math.random() < 0.3) {
+      if (Math.random() < 0.25) {
         spawnSmokePuff(sx, 0.03, sz, true);
       }
     }
@@ -2795,35 +2591,8 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function syncAtmosphericEffects(deltaSeconds) {
-    /* Update Floating Dust / Fireflies */
-    const posAttr = ambientGeo.attributes.position;
-    for (let i = 0; i < ambientParticleCount; i += 1) {
-      const seed = ambientSeeds[i];
-      posAttr.setXYZ(
-        i,
-        seed.x + Math.sin(elapsed * seed.speed + seed.phase) * 0.9,
-        seed.y + Math.cos(elapsed * seed.speed * 0.8 + seed.phase) * 0.35,
-        seed.z + Math.cos(elapsed * seed.speed + seed.phase) * 0.9
-      );
-    }
-    posAttr.needsUpdate = true;
-
-    /* Update Soaring Seagulls */
-    for (const bird of birds) {
-      const d = bird.userData;
-      const angle = elapsed * d.speed + d.phase;
-      const bx = d.centerX + Math.cos(angle) * d.radius;
-      const bz = d.centerZ + Math.sin(angle) * d.radius;
-      bird.position.set(bx, d.height + Math.sin(elapsed * 1.5 + d.phase) * 0.35, bz);
-      bird.rotation.y = -angle;
-      const flap = Math.sin(elapsed * 9.5 + d.phase * 3) * 0.48;
-      d.leftWing.rotation.z = flap;
-      d.rightWing.rotation.z = -flap;
-    }
-
-    /* Spawn City Chimney Smoke near Camera */
     smokeSpawnTimer += deltaSeconds;
-    if (smokeSpawnTimer >= 0.24) {
+    if (smokeSpawnTimer >= 0.3) {
       smokeSpawnTimer = 0;
       const nearbyCities = state.territories.filter((c) => {
         const p = worldPosition(c);
@@ -2836,7 +2605,6 @@ export function createMapRenderer(root, state, config, mode) {
       }
     }
 
-    /* Advance Smoke & Dust Puffs */
     for (const puff of smokePool) {
       const u = puff.userData;
       if (!u.active) continue;
@@ -2852,7 +2620,7 @@ export function createMapRenderer(root, state, config, mode) {
       puff.position.z += u.vz * deltaSeconds;
       const s = u.startScale + (u.endScale - u.startScale) * t;
       puff.scale.setScalar(s);
-      puff.material.opacity = (1 - t) * 0.3;
+      puff.material.opacity = (1 - t) * 0.28;
     }
   }
 
@@ -3216,13 +2984,6 @@ export function createMapRenderer(root, state, config, mode) {
     syncScoutVisuals();
     syncImpactEffects();
     syncAtmosphericEffects(frameDelta);
-    if (oceanShader?.uniforms?.uRippleTime) oceanShader.uniforms.uRippleTime.value = elapsed;
-    for (const ring of waveRings) {
-      const phase = (elapsed * 0.22 + ring.userData.phase) % 1;
-      const pulse = 0.58 + phase * 1.5;
-      ring.scale.setScalar(pulse);
-      ring.material.opacity = (1 - phase) * 0.32;
-    }
     syncHud();
     syncCityModal();
     syncCityInterior();

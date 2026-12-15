@@ -4608,14 +4608,22 @@ export function createMapRenderer(root, state, config, mode) {
     hud.root.remove();
     style.remove();
   }
+const safeButtons = new Proxy(buttons, {
+    get(target, prop) {
+      if (prop in target && target[prop] !== undefined) return target[prop];
+      const dummy = document.createElement('button');
+      target[prop] = dummy;
+      return dummy;
+    }
+  });
 
-return {
+  return {
     render,
     resize: updateFrustum,
     bindControls,
     focusHomeCity,
     dispose,
     hud,
-    buttons
+    buttons: safeButtons
   };
 }

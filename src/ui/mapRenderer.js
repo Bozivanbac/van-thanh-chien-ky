@@ -3355,7 +3355,7 @@ export function createMapRenderer(root, state, config, mode) {
         disposeObjectTree(visual.fortress, sharedFortMatSet);
         visual.fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats, fMats.flag);
         visual.fortress.position.y = -0.112;
-        group.add(visual.fortress);
+        visual.group.add(visual.fortress);
         visual.fortressLevel = city.level;
       }
       const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
@@ -4618,3 +4618,4 @@ return {
     hud,
     buttons
   };
+}

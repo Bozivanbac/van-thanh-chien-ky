@@ -1005,7 +1005,6 @@ function clipRegionToBisector(polygon, center, other) {
   return output;
 }
 
-/* Batched Territory Borders: 1 single LineSegments draw call instead of 81 separate LineLoops */
 function createTerritoryRegions(THREE, scene, territories, positions, config) {
   const islandPolygon = [];
   for (let i = 0; i < 64; i += 1) {
@@ -1896,11 +1895,6 @@ export function createMapRenderer(root, state, config, mode) {
   root.addEventListener('pointerdown', unlockAudio, { passive: true });
   window.addEventListener('keydown', unlockAudio, { passive: true });
 
-  /* ULTRA-FAST WEBGL SETTINGS:
-   * - antialias: false (eliminates MSAA fill-rate bottleneck at 1080p)
-   * - pixelRatio capped at 1.0 (sharp & 2x-3x faster on Full HD / Retina screens)
-   * - shadowMap disabled (uses fast contactShadow discs instead)
-   */
   const canvasRenderer = new THREE.WebGLRenderer({
     antialias: false,
     alpha: false,
@@ -1935,7 +1929,6 @@ export function createMapRenderer(root, state, config, mode) {
   const particleTex = createSoftParticleTexture(THREE);
   const unitGeo = createUnitGeometryCache(THREE);
 
-  /* Shared faction materials pool (prevents hundreds of duplicate material instances) */
   const factionMatPool = new Map();
   function getFactionMats(factionId) {
     const key = factionId || 'neutral';
@@ -1958,7 +1951,6 @@ export function createMapRenderer(root, state, config, mode) {
     return entry;
   }
 
-  /* Shared skin tier materials (4 tiers total instead of per-soldier materials) */
   const sharedSkinMats = {};
   for (let tier = 1; tier <= 4; tier += 1) {
     const info = getBarracksSkinInfo(tier);
@@ -2000,7 +1992,6 @@ export function createMapRenderer(root, state, config, mode) {
   createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
   createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
 
-  /* Lightweight smoke pool (10 sprites max) */
   const smokePool = [];
   const smokeMat = new THREE.SpriteMaterial({
     map: particleTex,
@@ -2281,6 +2272,10 @@ export function createMapRenderer(root, state, config, mode) {
   let battleResultTimer = null;
   let lastWinnerState = state.winner || null;
 
+  /* Local cache for revealed cities so scout results ALWAYS appear immediately */
+  const localScoutExpiry = new Map();
+  let lastProcessedScoutMsg = '';
+
   let viewHeight = 22;
   const MIN_VIEW_HEIGHT = 11;
   const MAX_VIEW_HEIGHT = 44;
@@ -2329,17 +2324,69 @@ export function createMapRenderer(root, state, config, mode) {
     if (e.target === hud.fields.battleResultModal) hideBattleResultModal();
   });
 
+  /* Unified Scout Intel Detector: works with both warLogic.js and mapRenderer.js */
+  function syncExternalScoutReports() {
+    const msg = state.lastAction?.message || '';
+    if (msg && msg !== lastProcessedScoutMsg && (msg.includes('Trinh sát đã') || msg.includes('do thám xong') || msg.includes('Lộ rõ quân số'))) {
+      lastProcessedScoutMsg = msg;
+      let targetId = state.lastAction?.territoryId;
+      if (!targetId) {
+        const matchedCity = state.territories.find((c) => msg.includes(c.name));
+        if (matchedCity) targetId = matchedCity.id;
+      }
+      if (targetId) {
+        const nowTime = state.elapsed || elapsed;
+        localScoutExpiry.set(targetId, nowTime + 90);
+        if (!state.scoutedCities) state.scoutedCities = {};
+        state.scoutedCities[targetId] = Math.max(state.scoutedCities[targetId] || 0, nowTime + 90);
+        lastModalKey = '';
+      }
+    }
+  }
+
+  function getCityIntelExpiry(city) {
+    if (!city) return 0;
+    const nowTime = state.elapsed || elapsed;
+    const candidates = [
+      localScoutExpiry.get(city.id),
+      state.scoutedCities?.[city.id],
+      state.intel?.[city.id],
+      state.scouted?.[city.id],
+      state.revealedCities?.[city.id],
+      city.scoutedUntil,
+      city.intelUntil,
+      city.revealedUntil
+    ];
+    let bestExpiry = 0;
+    for (const val of candidates) {
+      if (typeof val === 'number' && val > bestExpiry) {
+        bestExpiry = val;
+      } else if (val === true) {
+        bestExpiry = Math.max(bestExpiry, nowTime + 90);
+      } else if (val && typeof val === 'object') {
+        const sub = val.expiresAt || val.until || val.expiry || 0;
+        if (typeof sub === 'number' && sub > bestExpiry) bestExpiry = sub;
+      }
+    }
+    if (city.scouted === true || city.isScouted === true || city.revealed === true) {
+      bestExpiry = Math.max(bestExpiry, nowTime + 90);
+    }
+    return bestExpiry;
+  }
+
   function isCityIntelVisible(city) {
     if (!city) return false;
     if (mode !== 'play' || city.owner === PLAYER_FACTION) return true;
-    const expiry = state.scoutedCities?.[city.id] || 0;
-    return expiry > state.elapsed;
+    syncExternalScoutReports();
+    const nowTime = state.elapsed || elapsed;
+    return getCityIntelExpiry(city) > nowTime;
   }
 
   function getScoutRemainingSeconds(city) {
     if (!city || city.owner === PLAYER_FACTION) return 0;
-    const expiry = state.scoutedCities?.[city.id] || 0;
-    return Math.max(0, Math.ceil(expiry - state.elapsed));
+    const nowTime = state.elapsed || elapsed;
+    const expiry = getCityIntelExpiry(city);
+    return Math.max(0, Math.ceil(expiry - nowTime));
   }
 
   function openCityModal(cityId) {
@@ -2364,13 +2411,17 @@ export function createMapRenderer(root, state, config, mode) {
     if (e.target === hud.fields.cityModal) closeCityModal();
   });
 
+  function isCityBeingScouted(cityId) {
+    if (!Array.isArray(state.scouts)) return false;
+    return state.scouts.some((s) => (s.targetId === cityId || s.toId === cityId) && (s.factionId || PLAYER_FACTION) === PLAYER_FACTION);
+  }
+
   function dispatchScoutToCity(targetId) {
     if (mode !== 'play' || state.winner) return false;
     const target = state.territories.find((c) => c.id === targetId);
     if (!target || target.owner === PLAYER_FACTION) return false;
 
-    const alreadyScouting = Array.isArray(state.scouts) && state.scouts.some((s) => s.targetId === target.id);
-    if (alreadyScouting) return false;
+    if (isCityBeingScouted(target.id)) return false;
 
     if (state.gold < 15 || state.food < 20) {
       state.lastAction = {
@@ -2400,7 +2451,7 @@ export function createMapRenderer(root, state, config, mode) {
     if (!Array.isArray(state.scouts)) state.scouts = [];
     if (!state.scoutedCities) state.scoutedCities = {};
 
-    const travelTime = Math.max(1.2, Math.min(3.2, bestDist / 160));
+    const travelTime = Math.max(1.2, Math.min(3.0, bestDist / 160));
     const scoutId = `scout_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     state.scouts.push({
       id: scoutId,
@@ -2423,8 +2474,16 @@ export function createMapRenderer(root, state, config, mode) {
     return true;
   }
 
-  buttons.scoutCity.addEventListener('click', () => {
-    if (modalCityId) dispatchScoutToCity(modalCityId);
+  buttons.scoutCity.addEventListener('click', (e) => {
+    /* Only run fallback dispatch if external warLogic handler did not already launch a scout */
+    setTimeout(() => {
+      if (modalCityId && !isCityBeingScouted(modalCityId) && !isCityIntelVisible(state.territories.find((c) => c.id === modalCityId))) {
+        dispatchScoutToCity(modalCityId);
+      } else {
+        lastModalKey = '';
+        syncCityModal();
+      }
+    }, 0);
   });
 
   function syncCityModal() {
@@ -2437,7 +2496,7 @@ export function createMapRenderer(root, state, config, mode) {
     const owned = city.owner === PLAYER_FACTION;
     const revealed = isCityIntelVisible(city);
     const scoutSeconds = getScoutRemainingSeconds(city);
-    const isScoutingNow = Array.isArray(state.scouts) && state.scouts.some((s) => s.targetId === city.id);
+    const isScoutingNow = isCityBeingScouted(city.id);
 
     const defBonusPct = Math.round(getDefenseBonus(city.level) * 100);
     const totalUnits = Math.floor(city.units);
@@ -2687,7 +2746,6 @@ export function createMapRenderer(root, state, config, mode) {
         }
       }
 
-      /* Smart Label Culling: Hide distant neutral/bot labels when zoomed out to save 70+ draw calls */
       const distFromCenter = Math.hypot(position.x - cameraTarget.x, position.z - cameraTarget.z);
       const showLabel = !zoomedOutOverview || isSelected || city.owner === PLAYER_FACTION || distFromCenter < 11.5;
       visual.label.sprite.visible = showLabel;
@@ -2732,7 +2790,6 @@ export function createMapRenderer(root, state, config, mode) {
     group.userData.factionId = factionId;
     group.userData.labelCache = '';
 
-    /* Only create 2D text sprite for PLAYER workers (bots don't need text sprites) */
     if (factionId === PLAYER_FACTION) {
       group.userData.label = makeRoundedLabel(THREE, 150, 52);
       group.userData.label.sprite.scale.set(1.0, 0.34, 1);
@@ -2789,7 +2846,6 @@ export function createMapRenderer(root, state, config, mode) {
       const factionId = team.factionId || PLAYER_FACTION;
       const isPlayerWorker = factionId === PLAYER_FACTION;
 
-      /* When zoomed far out, hide distant bot workers completely to save hundreds of draw calls */
       if (zoomedFar && !isPlayerWorker) {
         const existing = workerVisuals.get(team.id);
         if (existing) existing.visible = false;
@@ -2992,19 +3048,25 @@ export function createMapRenderer(root, state, config, mode) {
     }
     for (let i = scouts.length - 1; i >= 0; i -= 1) {
       const scout = scouts[i];
+      const targetId = scout.targetId || scout.toId;
+      const sourceId = scout.sourceId || scout.fromId;
       if (typeof scout.id === 'string' && scout.id.startsWith('scout_')) {
         scout.elapsed = (scout.elapsed || 0) + deltaSeconds;
         if (scout.elapsed >= scout.duration) {
+          const nowTime = state.elapsed || elapsed;
+          localScoutExpiry.set(targetId, nowTime + 90);
           if (!state.scoutedCities) state.scoutedCities = {};
-          state.scoutedCities[scout.targetId] = (state.elapsed || 0) + 60;
-          const targetCity = state.territories.find((c) => c.id === scout.targetId);
+          state.scoutedCities[targetId] = nowTime + 90;
+          const targetCity = state.territories.find((c) => c.id === targetId);
           state.lastAction = {
-            territoryId: scout.targetId,
-            message: `👁️ Trinh sát đã do thám xong ${targetCity?.name || 'thành địch'}! Tình báo hiệu lực 60s.`
+            territoryId: targetId,
+            message: `👁️ Trinh sát đã báo về từ ${targetCity?.name || 'thành địch'}: Lộ rõ quân số & DEF trong 90s!`
           };
           scouts.splice(i, 1);
           lastModalKey = '';
           lastHudKey = '';
+          syncCityModal();
+          syncHud();
           continue;
         }
       }
@@ -3014,8 +3076,8 @@ export function createMapRenderer(root, state, config, mode) {
         visual = createScoutVisual();
         scoutVisuals.set(scout.id, visual);
       }
-      const source = state.territories.find((entry) => entry.id === scout.sourceId);
-      const target = state.territories.find((entry) => entry.id === scout.targetId);
+      const source = state.territories.find((entry) => entry.id === sourceId);
+      const target = state.territories.find((entry) => entry.id === targetId);
       if (!source || !target) continue;
       const from = worldPosition(source);
       const to = worldPosition(target);
@@ -3521,6 +3583,7 @@ export function createMapRenderer(root, state, config, mode) {
     hudAccum += frameDelta;
 
     advancePanMomentum(frameDelta);
+    syncExternalScoutReports();
     refreshMapOverlaysForEdit();
     syncCityVisuals();
     syncNatureAnimations();
@@ -3530,8 +3593,7 @@ export function createMapRenderer(root, state, config, mode) {
     syncImpactEffects();
     syncAtmosphericEffects(frameDelta);
 
-    /* Throttle DOM HUD updates to ~5 times/sec instead of 60 times/sec */
-    if (hudAccum >= 0.18) {
+    if (hudAccum >= 0.16) {
       hudAccum = 0;
       syncHud();
       syncCityModal();

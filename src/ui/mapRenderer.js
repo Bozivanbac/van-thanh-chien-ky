@@ -36,6 +36,227 @@ const FACTION_TINT = {
   neutral: '#c6aa70'
 };
 
+/* ============================================================================
+ * EPIC BATTLE & FANFARE SOUND ENGINE (WEB AUDIO API SYNTHESIZER)
+ * ========================================================================== */
+function createBattleSoundEngine() {
+  let ctx = null;
+  let noiseBuffer = null;
+
+  function ensureContext() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      ctx = new AudioCtx();
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (!noiseBuffer && ctx) {
+      const length = ctx.sampleRate * 1.5;
+      noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+    return ctx;
+  }
+
+  function playWarDrum(time, pitch = 95, duration = 0.36, gainVal = 0.42) {
+    const audio = ensureContext();
+    if (!audio) return;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch * 1.45, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(32, pitch * 0.48), time + duration);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(gainVal, time + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(time);
+    osc.stop(time + duration + 0.02);
+  }
+
+  function playSteelClash(time, intensity = 1) {
+    const audio = ensureContext();
+    if (!audio || !noiseBuffer) return;
+
+    // Metallic ring partials
+    const freqs = [1480, 2340, 3560, 4890];
+    freqs.forEach((f, idx) => {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      const detune = (Math.random() - 0.5) * 90;
+      osc.frequency.setValueAtTime(f + detune, time);
+      osc.frequency.exponentialRampToValueAtTime((f + detune) * 0.88, time + 0.28);
+
+      const peak = (0.11 / (idx + 1)) * intensity;
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(peak, time + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.28);
+
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start(time);
+      osc.stop(time + 0.3);
+    });
+
+    // Blade scrape noise burst
+    const src = audio.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2800, time);
+    filter.Q.setValueAtTime(3.2, time);
+
+    const nGain = audio.createGain();
+    nGain.gain.setValueAtTime(0.24 * intensity, time);
+    nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(audio.destination);
+    src.start(time);
+    src.stop(time + 0.18);
+  }
+
+  function playWarHorn(time, baseFreq = 110, duration = 0.72, vol = 0.22) {
+    const audio = ensureContext();
+    if (!audio) return;
+    const osc1 = audio.createOscillator();
+    const osc2 = audio.createOscillator();
+    const filter = audio.createBiquadFilter();
+    const gain = audio.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(baseFreq * 0.94, time);
+    osc1.frequency.linearRampToValueAtTime(baseFreq, time + 0.12);
+    osc2.frequency.setValueAtTime(baseFreq * 1.498, time); // Fifth harmony
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, time);
+    filter.frequency.linearRampToValueAtTime(980, time + 0.22);
+    filter.frequency.linearRampToValueAtTime(520, time + duration);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(vol, time + 0.09);
+    gain.gain.setValueAtTime(vol * 0.9, time + duration - 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(audio.destination);
+
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + duration + 0.03);
+    osc2.stop(time + duration + 0.03);
+  }
+
+  function playBattleClash() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    // Heavy war drums + triple steel clash + battle roar rumble
+    playWarDrum(now, 88, 0.42, 0.45);
+    playWarDrum(now + 0.14, 76, 0.45, 0.48);
+    playSteelClash(now + 0.03, 1.15);
+    playSteelClash(now + 0.17, 0.95);
+    playSteelClash(now + 0.31, 1.1);
+    playWarHorn(now + 0.05, 98, 0.55, 0.16);
+  }
+
+  function playMarchHorn() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    playWarDrum(now, 92, 0.3, 0.35);
+    playWarDrum(now + 0.16, 110, 0.32, 0.38);
+    playWarHorn(now + 0.04, 130.81, 0.62, 0.2); // C3 horn
+  }
+
+  function playScoutGallop() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    for (let i = 0; i < 4; i += 1) {
+      playWarDrum(now + i * 0.09, 155 + (i % 2) * 25, 0.11, 0.22);
+    }
+  }
+
+  function playVictoryFanfare() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    // Triumphant brass fanfare: C4 - E4 - G4 - C5
+    const notes = [
+      { freq: 261.63, t: 0, dur: 0.22, vol: 0.22 },
+      { freq: 329.63, t: 0.16, dur: 0.22, vol: 0.23 },
+      { freq: 392.00, t: 0.32, dur: 0.24, vol: 0.25 },
+      { freq: 523.25, t: 0.50, dur: 0.85, vol: 0.30 }
+    ];
+    playWarDrum(now, 95, 0.4, 0.42);
+    playWarDrum(now + 0.50, 85, 0.65, 0.52);
+
+    for (const n of notes) {
+      const osc = audio.createOscillator();
+      const sub = audio.createOscillator();
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+
+      osc.type = 'sawtooth';
+      sub.type = 'triangle';
+      osc.frequency.setValueAtTime(n.freq, now + n.t);
+      sub.frequency.setValueAtTime(n.freq * 0.5, now + n.t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1450, now + n.t);
+
+      gain.gain.setValueAtTime(0.001, now + n.t);
+      gain.gain.linearRampToValueAtTime(n.vol, now + n.t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.dur);
+
+      osc.connect(filter);
+      sub.connect(filter);
+      filter.connect(gain);
+      gain.connect(audio.destination);
+
+      osc.start(now + n.t);
+      sub.start(now + n.t);
+      osc.stop(now + n.t + n.dur + 0.04);
+      sub.stop(now + n.t + n.dur + 0.04);
+    }
+  }
+
+  function playDefeatHorn() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    // Somber descending horn: Eb3 -> D3 -> C3
+    playWarDrum(now, 74, 0.55, 0.45);
+    playWarDrum(now + 0.42, 62, 0.75, 0.48);
+    playWarHorn(now, 155.56, 0.42, 0.21);
+    playWarHorn(now + 0.38, 130.81, 0.82, 0.24);
+  }
+
+  return {
+    unlock: ensureContext,
+    playBattleClash,
+    playMarchHorn,
+    playScoutGallop,
+    playVictoryFanfare,
+    playDefeatHorn
+  };
+}
+
 function getFarmBonusPercent(level) {
   return Math.max(0, Math.floor(level || 0)) * 10;
 }
@@ -159,6 +380,21 @@ const HUD_CSS = `
 
   .vc-editnote{display:none;min-height:60px;align-items:center;justify-content:center;text-align:center;color:#e1e9dc;font-weight:800;font-size:13px;line-height:1.4;padding:4px}
   .vc-edit .vc-bottom-row,.vc-edit .vc-capital-action{display:none}.vc-edit .vc-editnote{display:flex}
+
+  /* BATTLE OUTCOME BANNER MODAL */
+  .vc-battle-result{position:absolute;inset:0;z-index:11;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,10,16,.58);backdrop-filter:blur(3px);pointer-events:auto}
+  .vc-battle-result.show{display:flex}
+  .vc-br-card{width:92%;max-width:410px;padding:20px 16px;border-radius:20px;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.72);animation:vcPopIn .18s ease-out}
+  .vc-br-card.win{background:linear-gradient(155deg,#1d463a,#112822);border:2px solid #7ce7b6}
+  .vc-br-card.lose{background:linear-gradient(155deg,#4a2024,#261114);border:2px solid #f28b82}
+  .vc-br-icon{font-size:40px;line-height:1;margin-bottom:6px}
+  .vc-br-title{margin:0;font-size:22px;font-weight:950;letter-spacing:.5px}
+  .vc-br-card.win .vc-br-title{color:#9bf5cb}
+  .vc-br-card.lose .vc-br-title{color:#ffb4ab}
+  .vc-br-city{margin:6px 0 4px;font-size:17px;font-weight:900;color:#fff3d1}
+  .vc-br-desc{margin:0 0 14px;font-size:12.5px;color:#d6e2de;line-height:1.4}
+  .vc-br-btn{min-width:140px;min-height:42px;padding:0 18px;border-radius:11px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff;font:900 13px system-ui,sans-serif;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+  .vc-br-btn:active{transform:translateY(2px);filter:brightness(1.15)}
 
   .vc-city-modal{position:absolute;inset:0;z-index:7;display:none;align-items:flex-end;justify-content:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(5,12,18,.52);backdrop-filter:blur(2px);pointer-events:auto}
   @media(min-height:740px){.vc-city-modal{align-items:center}}
@@ -1281,7 +1517,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     ? new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.86, roughness: 0.18 })
     : materials.metal;
 
-  // 1. Boots & Greaves (Left & Right Legs for Natural Stance & Stride)
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.052, 0.18, 0);
   const lGreave = new THREE.Mesh(g.greave, armorMat || materials.boots);
@@ -1303,7 +1538,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   rightLeg.add(rGreave, rBoot);
   soldier.add(leftLeg, rightLeg);
 
-  // 2. Torso, Waist Belt & Armor Cuirass
   const upperBody = new THREE.Group();
   upperBody.position.y = 0.21;
   soldier.add(upperBody);
@@ -1340,7 +1574,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     upperBody.add(chestPlate);
   }
 
-  // Flowing Cape for Elite Tiers (C3 & C4)
   let cape = null;
   if (skin.capeHex) {
     const capeMat = new THREE.MeshStandardMaterial({
@@ -1355,7 +1588,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     upperBody.add(cape);
   }
 
-  // 3. Neck, Head, Nose & Detailed Helmet
   const neck = new THREE.Mesh(g.neck, materials.skin);
   neck.position.y = 0.325;
   upperBody.add(neck);
@@ -1397,7 +1629,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     headGroup.add(crest);
   }
 
-  // 4. Right Arm (Weapon Arm) + Pauldron
   const rightArmGroup = new THREE.Group();
   rightArmGroup.position.set(0.145, 0.285, 0);
   upperBody.add(rightArmGroup);
@@ -1423,7 +1654,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
     rightArmGroup.add(rGauntlet);
   }
 
-  // Weapon attached to Right Hand
   const tool = new THREE.Group();
   tool.position.set(0.02, -0.17, 0.09);
   if (toolType === 'axe') {
@@ -1462,7 +1692,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   }
   rightArmGroup.add(tool);
 
-  // 5. Left Arm + Detailed Shield (for Combat Soldiers)
   const leftArmGroup = new THREE.Group();
   leftArmGroup.position.set(-0.145, 0.285, 0);
   upperBody.add(leftArmGroup);
@@ -1540,7 +1769,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     roughness: 0.22
   });
 
-  // 1. Muscular Barrel, Chest & Hindquarters
   const barrel = new THREE.Mesh(g.horseBarrel, coatMat);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.48, 0);
@@ -1560,7 +1788,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   rump.castShadow = true;
   horse.add(rump);
 
-  // Chest Barding Armor for Heavy Cavalry
   if (armored) {
     const barding = new THREE.Mesh(g.horseBardingChest, materials.horseArmor);
     barding.position.set(0, 0.5, 0.265);
@@ -1570,7 +1797,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     horse.add(barding);
   }
 
-  // 2. Arched Neck, Mane, Sculpted Head, Snout & Ears
   const neckGroup = new THREE.Group();
   neckGroup.position.set(0, 0.62, 0.34);
   horse.add(neckGroup);
@@ -1611,14 +1837,12 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     neckGroup.add(ear);
   }
 
-  // 3. Flowing Tail
   const tail = new THREE.Mesh(g.horseTail, materials.horseDark);
   tail.position.set(0, 0.42, -0.46);
   tail.rotation.x = -0.38;
   tail.castShadow = true;
   horse.add(tail);
 
-  // 4. Four Articulated Legs with Hooves
   const legs = [];
   const legConfigs = [
     [-0.11, 0.38, 0.28, 0],
@@ -1643,7 +1867,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
     legs.push(legPivot);
   }
 
-  // 5. Leather Saddle & Mounted Warrior
   const saddle = new THREE.Mesh(g.horseSaddle, materials.horseDark);
   saddle.position.set(0, 0.67, 0.01);
   saddle.castShadow = true;
@@ -1707,6 +1930,16 @@ function createHud(root, mode) {
         </button>
       </div>
       <div class="vc-editnote">KÉO THÀNH để sắp xếp bản đồ<br>KÉO nền để di chuyển · 2 ngón để thu phóng</div>
+    </div>
+
+    <div class="vc-battle-result" data-field="battleResultModal">
+      <div class="vc-br-card win" data-field="battleResultCard" role="alertdialog" aria-modal="true">
+        <div class="vc-br-icon" data-field="battleResultIcon">⚔️🏆</div>
+        <h2 class="vc-br-title" data-field="battleResultTitle">CHIẾM THÀNH CÔNG!</h2>
+        <div class="vc-br-city" data-field="battleResultCity">Thành Địch</div>
+        <p class="vc-br-desc" data-field="battleResultDesc">Quân ta đã phá vỡ phòng tuyến và chiếm quyền kiểm soát thành trì này!</p>
+        <button class="vc-br-btn" type="button" data-action="close-battle-result">TIẾP TỤC</button>
+      </div>
     </div>
 
     <div class="vc-city-modal" data-field="cityModal">
@@ -1914,6 +2147,9 @@ function createHud(root, mode) {
       cities: field('cities'), army: field('army'), vp: field('vp'), gold: field('gold'), wood: field('wood'),
       food: field('food'), workers: field('workers'), city: field('city'), cityStats: field('cityStats'),
       status: field('status'), upgradeCost: field('upgradeCost'),
+      battleResultModal: field('battleResultModal'), battleResultCard: field('battleResultCard'),
+      battleResultIcon: field('battleResultIcon'), battleResultTitle: field('battleResultTitle'),
+      battleResultCity: field('battleResultCity'), battleResultDesc: field('battleResultDesc'),
       cityModal: field('cityModal'), modalOwnerBadge: field('modalOwnerBadge'), modalCityName: field('modalCityName'),
       modalLevel: field('modalLevel'), modalCapNote: field('modalCapNote'),
       modalUnitsBox: field('modalUnitsBox'), modalUnits: field('modalUnits'), modalGuardSmall: field('modalGuardSmall'),
@@ -1942,6 +2178,7 @@ function createHud(root, mode) {
       home: hud.querySelector('[data-action="home"]'),
       zoomIn: hud.querySelector('[data-action="zoom-in"]'),
       zoomOut: hud.querySelector('[data-action="zoom-out"]'),
+      closeBattleResult: hud.querySelector('[data-action="close-battle-result"]'),
       closeCityModal: hud.querySelector('[data-action="close-city-modal"]'),
       modalEnterCity: hud.querySelector('[data-action="modal-enter-city"]'),
       attackMode: hud.querySelector('[data-action="attack-mode"]'),
@@ -1982,6 +2219,11 @@ export function createMapRenderer(root, state, config, mode) {
   if (!THREE) throw new Error('Three.js is unavailable; cannot create the 3D campaign map.');
 
   const style = addStyle(root);
+  const soundEngine = createBattleSoundEngine();
+  const unlockAudio = () => soundEngine.unlock();
+  root.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+
   const canvasRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
   canvasRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   canvasRenderer.setSize(root.clientWidth || GAME_WIDTH, root.clientHeight || GAME_HEIGHT, false);
@@ -2030,7 +2272,6 @@ export function createMapRenderer(root, state, config, mode) {
   const particleTex = createSoftParticleTexture(THREE);
   const unitGeo = createUnitGeometryCache(THREE);
 
-  /* Clean Smooth Ocean */
   const oceanMaterial = new THREE.MeshStandardMaterial({
     color: '#215475',
     roughness: 0.42,
@@ -2074,7 +2315,6 @@ export function createMapRenderer(root, state, config, mode) {
   createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
   createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
 
-  /* Lightweight Chimney Smoke Puffs & March Dust System */
   const smokePool = [];
   const smokeMat = new THREE.SpriteMaterial({
     map: particleTex,
@@ -2330,6 +2570,8 @@ export function createMapRenderer(root, state, config, mode) {
   const marchVisuals = new Map();
   const scoutVisuals = new Map();
   const effectVisuals = new Map();
+  const seenEffects = new WeakSet();
+  const seenMarches = new Set();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -2348,6 +2590,8 @@ export function createMapRenderer(root, state, config, mode) {
   let interiorCityId = null;
   let lastInteriorKey = '';
   let activeDeployment = null;
+  let battleResultTimer = null;
+  let lastWinnerState = state.winner || null;
 
   let viewHeight = 22;
   const MIN_VIEW_HEIGHT = 11;
@@ -2362,6 +2606,35 @@ export function createMapRenderer(root, state, config, mode) {
 
   buttons.zoomIn?.addEventListener('click', () => applyZoomScale(0.84));
   buttons.zoomOut?.addEventListener('click', () => applyZoomScale(1.18));
+
+  /* ==========================================================================
+   * BATTLE OUTCOME MODAL (CAPTURE SUCCESS / DEFEAT + CITY NAME)
+   * ======================================================================== */
+  function hideBattleResultModal() {
+    if (battleResultTimer) {
+      clearTimeout(battleResultTimer);
+      battleResultTimer = null;
+    }
+    hud.fields.battleResultModal?.classList.remove('show');
+  }
+
+  function showBattleResultModal(isVictory, cityName, detailText) {
+    if (!hud.fields.battleResultModal) return;
+    if (battleResultTimer) clearTimeout(battleResultTimer);
+    hud.fields.battleResultCard.classList.toggle('win', isVictory);
+    hud.fields.battleResultCard.classList.toggle('lose', !isVictory);
+    setText(hud.fields.battleResultIcon, isVictory ? '⚔️🏆' : '🛡️💥');
+    setText(hud.fields.battleResultTitle, isVictory ? 'CHIẾM THÀNH CÔNG!' : 'TẤN CÔNG THẤT BẠI!');
+    setText(hud.fields.battleResultCity, cityName);
+    setText(hud.fields.battleResultDesc, detailText);
+    hud.fields.battleResultModal.classList.add('show');
+    battleResultTimer = setTimeout(hideBattleResultModal, 3200);
+  }
+
+  buttons.closeBattleResult?.addEventListener('click', hideBattleResultModal);
+  hud.fields.battleResultModal?.addEventListener('click', (e) => {
+    if (e.target === hud.fields.battleResultModal) hideBattleResultModal();
+  });
 
   function isCityIntelVisible(city) {
     if (!city) return false;
@@ -2396,6 +2669,73 @@ export function createMapRenderer(root, state, config, mode) {
   buttons.closeCityModal.addEventListener('click', closeCityModal);
   hud.fields.cityModal.addEventListener('click', (e) => {
     if (e.target === hud.fields.cityModal) closeCityModal();
+  });
+
+  /* ==========================================================================
+   * DIRECT SCOUTING HANDLER (DÒ THÁM FIX)
+   * ======================================================================== */
+  function dispatchScoutToCity(targetId) {
+    if (mode !== 'play' || state.winner) return false;
+    const target = state.territories.find((c) => c.id === targetId);
+    if (!target || target.owner === PLAYER_FACTION) return false;
+
+    const alreadyScouting = Array.isArray(state.scouts) && state.scouts.some((s) => s.targetId === target.id);
+    if (alreadyScouting) return false;
+
+    if (state.gold < 15 || state.food < 20) {
+      state.lastAction = {
+        territoryId: target.id,
+        message: 'Không đủ 15 Vàng + 20 Thịt để cử trinh sát!'
+      };
+      lastHudKey = '';
+      syncHud();
+      return false;
+    }
+
+    // Find nearest player-owned city as scout origin
+    const ownedCities = state.territories.filter((c) => c.owner === PLAYER_FACTION);
+    if (ownedCities.length === 0) return false;
+
+    let origin = ownedCities.find((c) => c.id === state.selectedSource) || ownedCities[0];
+    let bestDist = Math.hypot(target.x - origin.x, target.y - origin.y);
+    for (const c of ownedCities) {
+      const d = Math.hypot(target.x - c.x, target.y - c.y);
+      if (d < bestDist) {
+        bestDist = d;
+        origin = c;
+      }
+    }
+
+    state.gold -= 15;
+    state.food -= 20;
+    if (!Array.isArray(state.scouts)) state.scouts = [];
+    if (!state.scoutedCities) state.scoutedCities = {};
+
+    const travelTime = Math.max(1.2, Math.min(3.2, bestDist / 160));
+    const scoutId = `scout_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    state.scouts.push({
+      id: scoutId,
+      factionId: PLAYER_FACTION,
+      sourceId: origin.id,
+      targetId: target.id,
+      elapsed: 0,
+      duration: travelTime
+    });
+
+    soundEngine.playScoutGallop();
+    state.lastAction = {
+      territoryId: target.id,
+      message: `🐎 Trinh sát từ ${origin.name} đang phi ngựa tới do thám ${target.name}!`
+    };
+    lastModalKey = '';
+    lastHudKey = '';
+    syncCityModal();
+    syncHud();
+    return true;
+  }
+
+  buttons.scoutCity.addEventListener('click', () => {
+    if (modalCityId) dispatchScoutToCity(modalCityId);
   });
 
   function syncCityModal() {
@@ -2868,6 +3208,7 @@ export function createMapRenderer(root, state, config, mode) {
         visual.userData.marchMats?.soldierBody?.dispose();
         visual.userData.marchMats?.helmet?.dispose();
         marchVisuals.delete(id);
+        seenMarches.delete(id);
       }
     }
     for (const march of state.marches) {
@@ -2875,6 +3216,12 @@ export function createMapRenderer(root, state, config, mode) {
       if (!visual) {
         visual = createMarchVisual(march);
         marchVisuals.set(march.id, visual);
+        if (!seenMarches.has(march.id)) {
+          seenMarches.add(march.id);
+          if (march.factionId === PLAYER_FACTION) {
+            soundEngine.playMarchHorn();
+          }
+        }
       }
       const source = state.territories.find((entry) => entry.id === march.sourceId);
       const target = state.territories.find((entry) => entry.id === march.targetId);
@@ -2920,7 +3267,7 @@ export function createMapRenderer(root, state, config, mode) {
     return group;
   }
 
-  function syncScoutVisuals() {
+  function syncScoutVisuals(deltaSeconds = 1 / 60) {
     const scouts = Array.isArray(state.scouts) ? state.scouts : [];
     const currentIds = new Set(scouts.map((s) => s.id));
     for (const [id, visual] of scoutVisuals) {
@@ -2929,7 +3276,26 @@ export function createMapRenderer(root, state, config, mode) {
         scoutVisuals.delete(id);
       }
     }
-    for (const scout of scouts) {
+    for (let i = scouts.length - 1; i >= 0; i -= 1) {
+      const scout = scouts[i];
+      // Advance self-dispatched scouts smoothly if core loop didn't increment them
+      if (typeof scout.id === 'string' && scout.id.startsWith('scout_')) {
+        scout.elapsed = (scout.elapsed || 0) + deltaSeconds;
+        if (scout.elapsed >= scout.duration) {
+          if (!state.scoutedCities) state.scoutedCities = {};
+          state.scoutedCities[scout.targetId] = (state.elapsed || 0) + 60;
+          const targetCity = state.territories.find((c) => c.id === scout.targetId);
+          state.lastAction = {
+            territoryId: scout.targetId,
+            message: `👁️ Trinh sát đã do thám xong ${targetCity?.name || 'thành địch'}! Tình báo hiệu lực 60s.`
+          };
+          scouts.splice(i, 1);
+          lastModalKey = '';
+          lastHudKey = '';
+          continue;
+        }
+      }
+
       let visual = scoutVisuals.get(scout.id);
       if (!visual) {
         visual = createScoutVisual();
@@ -2941,12 +3307,12 @@ export function createMapRenderer(root, state, config, mode) {
       const from = worldPosition(source);
       const to = worldPosition(target);
       const progress = Math.max(0, Math.min(1, scout.elapsed / Math.max(0.1, scout.duration)));
-      const wobble = Math.abs(Math.sin(elapsed * 14 + scout.id)) * 0.06;
+      const wobble = Math.abs(Math.sin(elapsed * 14 + i)) * 0.06;
       const sx = from.x + (to.x - from.x) * progress;
       const sz = from.z + (to.z - from.z) * progress;
       visual.position.set(sx, -0.11 + wobble, sz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-      animateHorsePose(visual.userData.horseModel, elapsed * 1.25 + scout.id);
+      animateHorsePose(visual.userData.horseModel, elapsed * 1.25 + i);
 
       if (Math.random() < 0.25) {
         spawnSmokePuff(sx, 0.03, sz, true);
@@ -3043,6 +3409,44 @@ export function createMapRenderer(root, state, config, mode) {
       }
     }
     for (const effect of state.effects) {
+      if (!seenEffects.has(effect)) {
+        seenEffects.add(effect);
+        const target = state.territories.find((entry) => entry.id === effect.toId);
+        const targetName = target?.name || 'Thành trì';
+        const isPlayerAttack = effect.factionId === PLAYER_FACTION;
+        const isPlayerDefend = target?.owner === PLAYER_FACTION && !isPlayerAttack;
+
+        // Play intense battle clash audio
+        if (isPlayerAttack || isPlayerDefend) {
+          soundEngine.playBattleClash();
+        }
+
+        if (isPlayerAttack && mode === 'play') {
+          if (effect.kind === 'capture') {
+            setTimeout(() => soundEngine.playVictoryFanfare(), 240);
+            showBattleResultModal(
+              true,
+              `Đã chiếm: ${targetName}`,
+              `Quân ta đã đánh bại lực lượng phòng thủ và giành quyền kiểm soát ${targetName}!`
+            );
+          } else {
+            setTimeout(() => soundEngine.playDefeatHorn(), 240);
+            showBattleResultModal(
+              false,
+              `Thất bại tại: ${targetName}`,
+              `Đợt tấn công vào ${targetName} đã bị đẩy lùi. Hãy chiêu mộ thêm quân hoặc do thám kỹ trước khi đánh!`
+            );
+          }
+        } else if (isPlayerDefend && effect.kind === 'capture' && mode === 'play') {
+          setTimeout(() => soundEngine.playDefeatHorn(), 240);
+          showBattleResultModal(
+            false,
+            `Thất thủ: ${targetName}`,
+            `Quân địch đã phá vỡ phòng tuyến và chiếm mất ${targetName}!`
+          );
+        }
+      }
+
       let visual = effectVisuals.get(effect);
       if (!visual) {
         visual = createImpactVisual(effect);
@@ -3063,6 +3467,15 @@ export function createMapRenderer(root, state, config, mode) {
         spark.position.set(Math.cos(angle) * radius, Math.sin(progress * Math.PI) * 0.55 + 0.12, Math.sin(angle) * radius);
         spark.material.opacity = 1 - progress;
         spark.scale.setScalar(1 - progress * 0.55);
+      }
+    }
+
+    if (state.winner && state.winner !== lastWinnerState) {
+      lastWinnerState = state.winner;
+      if (state.winner === PLAYER_FACTION) {
+        soundEngine.playVictoryFanfare();
+      } else {
+        soundEngine.playDefeatHorn();
       }
     }
   }
@@ -3087,7 +3500,7 @@ export function createMapRenderer(root, state, config, mode) {
     const key = [
       ownedCities, Math.floor(army), playerVP, ...allFactionVP,
       Math.floor(state.gold), Math.floor(state.wood), Math.floor(state.food), supplyTroops,
-      source?.id, Math.floor(source?.units || 0), Math.floor(source?.guardUnits || 0), source?.level,
+      source?.id, source?.owner, Math.floor(source?.units || 0), Math.floor(source?.guardUnits || 0), source?.level,
       state.pendingSourceId, state.lastAction?.message, state.capitalProtected, state.winner
     ].join('|');
     if (key === lastHudKey) return;
@@ -3109,7 +3522,8 @@ export function createMapRenderer(root, state, config, mode) {
       return `<div class="vc-score-row"><span class="vc-score-dot" style="background:${ownerColor(entry.factionId, config)}"></span><span class="vc-score-name">${index + 1}. ${name}</span><span class="vc-score-cities">${entry.cities} thành</span><span class="vc-score-vp">${entry.vp} VP</span></div>`;
     }).join('');
 
-    const isOwned = mode === 'play' && source?.owner === PLAYER_FACTION && !state.winner;
+    const hasAnyOwnedCity = ownedCities > 0;
+    const isOwned = mode === 'play' && (source?.owner === PLAYER_FACTION || hasAnyOwnedCity) && !state.winner;
     buttons.enterCity.disabled = !isOwned;
 
     if (mode === 'edit') {
@@ -3259,9 +3673,14 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function openCityInterior(cityId) {
-    const targetId = cityId || modalCityId || state.selectedSource;
-    const city = state.territories.find((entry) => entry.id === targetId);
-    if (!city || city.owner !== PLAYER_FACTION || mode !== 'play') return false;
+    if (mode !== 'play') return false;
+    let targetId = cityId || modalCityId || state.selectedSource;
+    let city = state.territories.find((entry) => entry.id === targetId && entry.owner === PLAYER_FACTION);
+    if (!city) {
+      city = state.territories.find((entry) => entry.id === STARTING_CITY_IDS.player && entry.owner === PLAYER_FACTION)
+        || state.territories.find((entry) => entry.owner === PLAYER_FACTION);
+    }
+    if (!city) return false;
     closeCityModal();
     state.selectedSource = city.id;
     interiorCityId = city.id;
@@ -3276,6 +3695,22 @@ export function createMapRenderer(root, state, config, mode) {
     lastInteriorKey = '';
     hud.fields.cityInterior.classList.remove('show');
   }
+
+  /* ==========================================================================
+   * FIX OUTER "VÀO THÀNH" BUTTON & MODAL "VÀO THẾ GIỚI NỘI THÀNH" BUTTON
+   * ======================================================================== */
+  buttons.enterCity.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openCityInterior(state.selectedSource);
+  });
+  buttons.modalEnterCity.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openCityInterior(modalCityId || state.selectedSource);
+  });
+  buttons.cityBack.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCityInterior();
+  });
 
   function updateFrustum() {
     const width = Math.max(1, root.clientWidth || GAME_WIDTH);
@@ -3373,7 +3808,7 @@ export function createMapRenderer(root, state, config, mode) {
     syncNatureAnimations();
     syncWorkerVisuals();
     syncMarchVisuals();
-    syncScoutVisuals();
+    syncScoutVisuals(frameDelta);
     syncImpactEffects();
     syncAtmosphericEffects(frameDelta);
     syncHud();
@@ -3385,6 +3820,9 @@ export function createMapRenderer(root, state, config, mode) {
 
   function destroy() {
     disposed = true;
+    hideBattleResultModal();
+    root.removeEventListener('pointerdown', unlockAudio);
+    window.removeEventListener('keydown', unlockAudio);
     canvas.removeEventListener('wheel', handleWheel);
     scene.traverse((object) => {
       object.geometry?.dispose?.();

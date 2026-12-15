@@ -53,7 +53,11 @@ function getBarracksSkinInfo(level) {
       gear: 'Giáp vàng ròng · Mào lông đỏ · Thương thần',
       icon: '👑⚔️🛡️',
       armorHex: '#e6b84c',
+      trimHex: '#fff0a6',
       weaponHex: '#ffe999',
+      shieldHex: '#b91c1c',
+      capeHex: '#991b1b',
+      crestHex: '#ff4d2e',
       crest: true
     };
   }
@@ -64,7 +68,11 @@ function getBarracksSkinInfo(level) {
       gear: 'Giáp thép xanh · Mào chiến · Kích dài',
       icon: '🐎🛡️⚔️',
       armorHex: '#63b3ed',
+      trimHex: '#dbeafe',
       weaponHex: '#e2e8f0',
+      shieldHex: '#1e3a8a',
+      capeHex: '#1d4ed8',
+      crestHex: '#38bdf8',
       crest: true
     };
   }
@@ -75,7 +83,11 @@ function getBarracksSkinInfo(level) {
       gear: 'Giáp sắt bạc · Mũ chiến · Giáo thép',
       icon: '🛡️🗡️',
       armorHex: '#cbd5e1',
+      trimHex: '#f8fafc',
       weaponHex: '#f1f5f9',
+      shieldHex: '#475569',
+      capeHex: null,
+      crestHex: null,
       crest: false
     };
   }
@@ -85,7 +97,11 @@ function getBarracksSkinInfo(level) {
     gear: 'Áo vải · Giáo tre đầu đồng',
     icon: '⛺🛡️',
     armorHex: null,
+    trimHex: '#a3895d',
     weaponHex: '#c5d1c9',
+    shieldHex: '#7c5836',
+    capeHex: null,
+    crestHex: null,
     crest: false
   };
 }
@@ -372,7 +388,27 @@ function createProceduralSurfaceMaps(THREE) {
     }
   });
 
-  return { stoneBump, woodBump };
+  const armorBump = makeCanvas(128, (ctx, s) => {
+    ctx.fillStyle = '#7d7d7d';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#b4b4b4';
+    for (let y = 0; y < s; y += 16) {
+      ctx.fillRect(0, y + 2, s, 6);
+      ctx.fillStyle = '#585858';
+      ctx.fillRect(0, y + 9, s, 2);
+      ctx.fillStyle = '#b4b4b4';
+    }
+    ctx.fillStyle = '#e0e0e0';
+    for (let y = 5; y < s; y += 16) {
+      for (let x = 8; x < s; x += 16) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+
+  return { stoneBump, woodBump, armorBump };
 }
 
 function createSoftParticleTexture(THREE) {
@@ -1168,173 +1204,459 @@ function createFarmField(THREE, materials) {
   return field;
 }
 
-function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1) {
+/* ============================================================================
+ * HIGH-DETAIL 3D WARRIOR, SHIELD, CAPE & WARHORSE BUILDERS (WITH SHARED GEOMETRY)
+ * ========================================================================== */
+function createUnitGeometryCache(THREE) {
+  return {
+    boot: new THREE.BoxGeometry(0.068, 0.14, 0.105),
+    greave: new THREE.CylinderGeometry(0.036, 0.032, 0.15, 8),
+    hip: new THREE.CylinderGeometry(0.095, 0.105, 0.11, 10),
+    belt: new THREE.CylinderGeometry(0.102, 0.106, 0.038, 10),
+    buckle: new THREE.BoxGeometry(0.042, 0.038, 0.025),
+    torso: new THREE.CylinderGeometry(0.118, 0.092, 0.24, 10),
+    cuirass: new THREE.CylinderGeometry(0.126, 0.098, 0.21, 10),
+    chestPlate: new THREE.SphereGeometry(0.11, 10, 8, 0, Math.PI, 0.2, Math.PI * 0.6),
+    pauldron: new THREE.SphereGeometry(0.065, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    arm: new THREE.CylinderGeometry(0.032, 0.028, 0.21, 8),
+    gauntlet: new THREE.CylinderGeometry(0.036, 0.034, 0.09, 8),
+    neck: new THREE.CylinderGeometry(0.038, 0.046, 0.06, 8),
+    head: new THREE.SphereGeometry(0.076, 12, 10),
+    nose: new THREE.ConeGeometry(0.015, 0.032, 5),
+    helmetDome: new THREE.SphereGeometry(0.086, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    helmetRim: new THREE.CylinderGeometry(0.092, 0.096, 0.024, 12),
+    nasalGuard: new THREE.BoxGeometry(0.016, 0.065, 0.018),
+    crest: new THREE.BoxGeometry(0.024, 0.085, 0.13),
+    cape: new THREE.PlaneGeometry(0.24, 0.34, 2, 3),
+    shieldDisk: new THREE.CylinderGeometry(0.155, 0.155, 0.022, 16),
+    shieldRim: new THREE.TorusGeometry(0.155, 0.014, 6, 18),
+    shieldBoss: new THREE.SphereGeometry(0.042, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    spearShaft: new THREE.CylinderGeometry(0.012, 0.015, 0.72, 6),
+    spearTip: new THREE.ConeGeometry(0.032, 0.14, 6),
+    spearCollar: new THREE.CylinderGeometry(0.02, 0.02, 0.028, 6),
+    axeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.48, 6),
+    axeHead: new THREE.BoxGeometry(0.16, 0.09, 0.026),
+    hoeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.5, 6),
+    hoeBlade: new THREE.BoxGeometry(0.17, 0.045, 0.032),
+
+    // Warhorse geometries
+    horseBarrel: new THREE.CylinderGeometry(0.21, 0.22, 0.56, 14),
+    horseChest: new THREE.SphereGeometry(0.225, 12, 10),
+    horseRump: new THREE.SphereGeometry(0.22, 12, 10),
+    horseNeck: new THREE.CylinderGeometry(0.105, 0.175, 0.42, 12),
+    horseHead: new THREE.BoxGeometry(0.14, 0.15, 0.24),
+    horseSnout: new THREE.BoxGeometry(0.105, 0.105, 0.15),
+    horseEar: new THREE.ConeGeometry(0.026, 0.075, 5),
+    horseMane: new THREE.BoxGeometry(0.04, 0.36, 0.09),
+    horseTail: new THREE.ConeGeometry(0.048, 0.38, 7),
+    horseUpperLeg: new THREE.CylinderGeometry(0.052, 0.038, 0.24, 8),
+    horseLowerLeg: new THREE.CylinderGeometry(0.034, 0.028, 0.22, 8),
+    horseHoof: new THREE.CylinderGeometry(0.034, 0.04, 0.05, 8),
+    horseSaddle: new THREE.BoxGeometry(0.25, 0.09, 0.28),
+    horseBardingChest: new THREE.SphereGeometry(0.238, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    horseChamfron: new THREE.BoxGeometry(0.15, 0.12, 0.25)
+  };
+}
+
+function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, unitGeo = null) {
+  const g = unitGeo || createUnitGeometryCache(THREE);
   const skin = getBarracksSkinInfo(barracksLevel);
   const soldier = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.28, 7), materials.soldierBody);
-  body.position.y = 0.31;
-  body.castShadow = true;
-  soldier.add(body);
 
-  if (skin.armorHex) {
-    const chestArmor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.102, 0.13, 0.17, 7),
-      new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.72, roughness: 0.26 })
-    );
-    chestArmor.position.y = 0.33;
-    chestArmor.castShadow = true;
-    soldier.add(chestArmor);
-  }
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), materials.skin);
-  head.position.y = 0.52;
-  head.castShadow = true;
-  soldier.add(head);
-
-  const helmetMat = skin.tier >= 2
-    ? new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.76, roughness: 0.24 })
-    : materials.helmet;
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56), helmetMat);
-  helmet.position.y = 0.57;
-  helmet.castShadow = true;
-  soldier.add(helmet);
-
-  if (skin.crest) {
-    const crest = new THREE.Mesh(
-      new THREE.ConeGeometry(0.036, 0.1, 5),
-      new THREE.MeshStandardMaterial({ color: skin.tier >= 4 ? '#ff5938' : '#63d2ff', roughness: 0.45 })
-    );
-    crest.position.y = 0.67;
-    soldier.add(crest);
-  }
-
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.24, 5), materials.soldierBody);
-  arm.position.set(0.13, 0.34, 0);
-  arm.rotation.z = -0.45;
-  soldier.add(arm);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.15, 0.11), materials.boots);
-  legs.position.y = 0.08;
-  legs.castShadow = true;
-  soldier.add(legs);
-
+  const armorMat = skin.armorHex
+    ? new THREE.MeshStandardMaterial({
+      color: skin.armorHex,
+      metalness: 0.78,
+      roughness: 0.24,
+      bumpMap: materials.armorBump || null,
+      bumpScale: 0.015
+    })
+    : null;
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: skin.trimHex,
+    metalness: skin.tier >= 2 ? 0.82 : 0.35,
+    roughness: 0.26
+  });
   const weaponMat = skin.tier >= 2
-    ? new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.82, roughness: 0.2 })
+    ? new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.86, roughness: 0.18 })
     : materials.metal;
 
+  // 1. Boots & Greaves (Left & Right Legs for Natural Stance & Stride)
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.052, 0.18, 0);
+  const lGreave = new THREE.Mesh(g.greave, armorMat || materials.boots);
+  lGreave.position.y = -0.04;
+  lGreave.castShadow = true;
+  const lBoot = new THREE.Mesh(g.boot, materials.boots);
+  lBoot.position.set(0, -0.12, 0.018);
+  lBoot.castShadow = true;
+  leftLeg.add(lGreave, lBoot);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.052, 0.18, 0);
+  const rGreave = new THREE.Mesh(g.greave, armorMat || materials.boots);
+  rGreave.position.y = -0.04;
+  rGreave.castShadow = true;
+  const rBoot = new THREE.Mesh(g.boot, materials.boots);
+  rBoot.position.set(0, -0.12, 0.018);
+  rBoot.castShadow = true;
+  rightLeg.add(rGreave, rBoot);
+  soldier.add(leftLeg, rightLeg);
+
+  // 2. Torso, Waist Belt & Armor Cuirass
+  const upperBody = new THREE.Group();
+  upperBody.position.y = 0.21;
+  soldier.add(upperBody);
+
+  const hip = new THREE.Mesh(g.hip, materials.soldierBody);
+  hip.position.y = 0.03;
+  hip.castShadow = true;
+  upperBody.add(hip);
+
+  const belt = new THREE.Mesh(g.belt, materials.boots);
+  belt.position.y = 0.075;
+  upperBody.add(belt);
+
+  const buckle = new THREE.Mesh(g.buckle, trimMat);
+  buckle.position.set(0, 0.075, 0.102);
+  upperBody.add(buckle);
+
+  const torso = new THREE.Mesh(g.torso, materials.soldierBody);
+  torso.position.y = 0.19;
+  torso.scale.set(1.06, 1, 0.82);
+  torso.castShadow = true;
+  upperBody.add(torso);
+
+  if (armorMat) {
+    const cuirass = new THREE.Mesh(g.cuirass, armorMat);
+    cuirass.position.y = 0.195;
+    cuirass.scale.set(1.08, 1, 0.85);
+    cuirass.castShadow = true;
+    upperBody.add(cuirass);
+
+    const chestPlate = new THREE.Mesh(g.chestPlate, armorMat);
+    chestPlate.position.set(0, 0.21, 0.02);
+    chestPlate.scale.set(1.05, 0.95, 0.85);
+    upperBody.add(chestPlate);
+  }
+
+  // Flowing Cape for Elite Tiers (C3 & C4)
+  let cape = null;
+  if (skin.capeHex) {
+    const capeMat = new THREE.MeshStandardMaterial({
+      color: skin.capeHex,
+      roughness: 0.72,
+      side: THREE.DoubleSide
+    });
+    cape = new THREE.Mesh(g.cape, capeMat);
+    cape.position.set(0, 0.14, -0.105);
+    cape.rotation.x = 0.22;
+    cape.castShadow = true;
+    upperBody.add(cape);
+  }
+
+  // 3. Neck, Head, Nose & Detailed Helmet
+  const neck = new THREE.Mesh(g.neck, materials.skin);
+  neck.position.y = 0.325;
+  upperBody.add(neck);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 0.39;
+  upperBody.add(headGroup);
+
+  const head = new THREE.Mesh(g.head, materials.skin);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const nose = new THREE.Mesh(g.nose, materials.skin);
+  nose.position.set(0, -0.005, 0.075);
+  nose.rotation.x = Math.PI / 2;
+  headGroup.add(nose);
+
+  const helmetMat = armorMat || materials.helmet;
+  const helmet = new THREE.Mesh(g.helmetDome, helmetMat);
+  helmet.position.y = 0.015;
+  helmet.castShadow = true;
+  headGroup.add(helmet);
+
+  const rim = new THREE.Mesh(g.helmetRim, trimMat);
+  rim.position.y = 0.012;
+  headGroup.add(rim);
+
+  if (skin.tier >= 2) {
+    const nasal = new THREE.Mesh(g.nasalGuard, trimMat);
+    nasal.position.set(0, -0.018, 0.088);
+    headGroup.add(nasal);
+  }
+
+  if (skin.crest && skin.crestHex) {
+    const crestMat = new THREE.MeshStandardMaterial({ color: skin.crestHex, roughness: 0.48 });
+    const crest = new THREE.Mesh(g.crest, crestMat);
+    crest.position.set(0, 0.105, -0.01);
+    crest.castShadow = true;
+    headGroup.add(crest);
+  }
+
+  // 4. Right Arm (Weapon Arm) + Pauldron
+  const rightArmGroup = new THREE.Group();
+  rightArmGroup.position.set(0.145, 0.285, 0);
+  upperBody.add(rightArmGroup);
+
+  if (armorMat) {
+    const rPauldron = new THREE.Mesh(g.pauldron, armorMat);
+    rPauldron.position.set(0.01, 0.01, 0);
+    rPauldron.rotation.z = -0.35;
+    rPauldron.castShadow = true;
+    rightArmGroup.add(rPauldron);
+  }
+
+  const rArm = new THREE.Mesh(g.arm, materials.soldierBody);
+  rArm.position.set(0.015, -0.09, 0.03);
+  rArm.rotation.x = -0.45;
+  rArm.castShadow = true;
+  rightArmGroup.add(rArm);
+
+  if (armorMat) {
+    const rGauntlet = new THREE.Mesh(g.gauntlet, armorMat);
+    rGauntlet.position.set(0.018, -0.15, 0.06);
+    rGauntlet.rotation.x = -0.45;
+    rightArmGroup.add(rGauntlet);
+  }
+
+  // Weapon attached to Right Hand
   const tool = new THREE.Group();
-  tool.position.set(0.19, 0.29, 0.03);
+  tool.position.set(0.02, -0.17, 0.09);
   if (toolType === 'axe') {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.42, 5), materials.wood);
-    handle.rotation.z = -0.35;
+    const handle = new THREE.Mesh(g.axeShaft, materials.wood);
+    handle.position.y = 0.08;
+    handle.rotation.x = 0.35;
     tool.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.045), weaponMat);
-    blade.position.set(0.08, 0.13, 0);
-    blade.rotation.z = -0.35;
+    const blade = new THREE.Mesh(g.axeHead, weaponMat);
+    blade.position.set(0, 0.24, 0.12);
+    blade.rotation.x = 0.35;
     tool.add(blade);
   } else if (toolType === 'hoe') {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.46, 5), materials.wood);
-    handle.rotation.z = -0.35;
+    const handle = new THREE.Mesh(g.hoeShaft, materials.wood);
+    handle.position.y = 0.08;
+    handle.rotation.x = 0.35;
     tool.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), weaponMat);
-    blade.position.set(0.12, 0.19, 0);
-    blade.rotation.z = 0.12;
+    const blade = new THREE.Mesh(g.hoeBlade, weaponMat);
+    blade.position.set(0, 0.27, 0.15);
+    blade.rotation.x = 0.95;
     tool.add(blade);
   } else {
-    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.55, 5), materials.wood);
-    spear.rotation.z = -0.1;
+    const spear = new THREE.Mesh(g.spearShaft, materials.wood);
+    spear.position.y = 0.14;
+    spear.rotation.x = 0.22;
+    spear.castShadow = true;
     tool.add(spear);
-    const point = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), weaponMat);
-    point.position.set(0.03, 0.3, 0);
+    const collar = new THREE.Mesh(g.spearCollar, trimMat);
+    collar.position.set(0, 0.44, 0.068);
+    collar.rotation.x = 0.22;
+    tool.add(collar);
+    const point = new THREE.Mesh(g.spearTip, weaponMat);
+    point.position.set(0, 0.53, 0.088);
+    point.rotation.x = 0.22;
+    point.castShadow = true;
     tool.add(point);
   }
-  soldier.add(tool);
-  soldier.userData.tool = tool;
+  rightArmGroup.add(tool);
+
+  // 5. Left Arm + Detailed Shield (for Combat Soldiers)
+  const leftArmGroup = new THREE.Group();
+  leftArmGroup.position.set(-0.145, 0.285, 0);
+  upperBody.add(leftArmGroup);
+
+  if (armorMat) {
+    const lPauldron = new THREE.Mesh(g.pauldron, armorMat);
+    lPauldron.position.set(-0.01, 0.01, 0);
+    lPauldron.rotation.z = 0.35;
+    lPauldron.castShadow = true;
+    leftArmGroup.add(lPauldron);
+  }
+
+  const lArm = new THREE.Mesh(g.arm, materials.soldierBody);
+  lArm.position.set(-0.015, -0.085, 0.04);
+  lArm.rotation.x = -0.65;
+  lArm.castShadow = true;
+  leftArmGroup.add(lArm);
+
+  if (toolType === 'spear') {
+    const shieldGroup = new THREE.Group();
+    shieldGroup.position.set(-0.04, -0.12, 0.11);
+    shieldGroup.rotation.set(-0.15, -0.32, 0);
+    const shieldScale = skin.tier >= 3 ? 1.15 : skin.tier === 2 ? 1.02 : 0.85;
+    shieldGroup.scale.set(shieldScale, shieldScale * (skin.tier >= 3 ? 1.24 : 1), 1);
+
+    const shieldMat = new THREE.MeshStandardMaterial({
+      color: skin.shieldHex,
+      roughness: skin.tier >= 2 ? 0.38 : 0.82,
+      metalness: skin.tier >= 2 ? 0.55 : 0.08
+    });
+    const disk = new THREE.Mesh(g.shieldDisk, shieldMat);
+    disk.rotation.x = Math.PI / 2;
+    disk.castShadow = true;
+    shieldGroup.add(disk);
+
+    const sRim = new THREE.Mesh(g.shieldRim, trimMat);
+    shieldGroup.add(sRim);
+
+    const boss = new THREE.Mesh(g.shieldBoss, trimMat);
+    boss.rotation.x = Math.PI / 2;
+    boss.position.z = 0.008;
+    shieldGroup.add(boss);
+
+    leftArmGroup.add(shieldGroup);
+  }
+
+  soldier.userData.tool = rightArmGroup;
+  soldier.userData.leftLeg = leftLeg;
+  soldier.userData.rightLeg = rightLeg;
+  soldier.userData.leftArm = leftArmGroup;
+  soldier.userData.rightArm = rightArmGroup;
+  soldier.userData.cape = cape;
   return soldier;
 }
 
-function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial, barracksLevel = 1) {
-  const skin = getBarracksSkinInfo(barracksLevel);
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.27, 6), bodyMaterial);
-  body.position.y = 0.26;
-  body.castShadow = true;
-  group.add(body);
-
-  if (skin.armorHex) {
-    const armor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.084, 0.116, 0.16, 6),
-      new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.72, roughness: 0.26 })
-    );
-    armor.position.y = 0.28;
-    armor.castShadow = true;
-    group.add(armor);
-  }
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), helmetMaterial);
-  head.position.y = 0.44;
-  group.add(head);
-
-  const capMat = skin.tier >= 2
-    ? new THREE.MeshStandardMaterial({ color: skin.armorHex, metalness: 0.76, roughness: 0.24 })
-    : helmetMaterial;
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 5), capMat);
-  cap.position.y = 0.52;
-  cap.castShadow = true;
-  group.add(cap);
-
-  if (skin.crest) {
-    const plume = new THREE.Mesh(
-      new THREE.SphereGeometry(0.035, 5, 5),
-      new THREE.MeshStandardMaterial({ color: skin.tier >= 4 ? '#ff5938' : '#63d2ff' })
-    );
-    plume.position.y = 0.59;
-    group.add(plume);
-  }
-
-  const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.48, 4), weaponMaterial);
-  spear.position.set(0.13, 0.38, 0.01);
-  spear.rotation.z = -0.08;
-  group.add(spear);
-
-  if (skin.tier >= 2) {
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.032, 0.1, 4),
-      new THREE.MeshStandardMaterial({ color: skin.weaponHex, metalness: 0.82, roughness: 0.2 })
-    );
-    tip.position.set(0.15, 0.63, 0.01);
-    group.add(tip);
-  }
-  return group;
+function createGarrisonSoldier(THREE, bodyMaterial, helmetMaterial, weaponMaterial, barracksLevel = 1, unitGeo = null) {
+  const customMaterials = {
+    soldierBody: bodyMaterial,
+    skin: new THREE.MeshStandardMaterial({ color: '#e1bb8e', roughness: 0.85 }),
+    helmet: helmetMaterial,
+    boots: new THREE.MeshStandardMaterial({ color: '#38362e', roughness: 0.92 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#765137', roughness: 0.88 }),
+    metal: weaponMaterial
+  };
+  return createSoldier(THREE, customMaterials, 'spear', barracksLevel, unitGeo);
 }
 
-function createHorse(THREE, materials, armored = false, barracksLevel = 3) {
+function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitGeo = null) {
+  const g = unitGeo || createUnitGeometryCache(THREE);
   const horse = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.29, 9, 8), armored ? materials.horseArmor : materials.horse);
-  body.scale.set(1.55, 0.82, 0.82);
-  body.position.y = 0.45;
-  body.castShadow = true;
-  horse.add(body);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.4, 7), armored ? materials.horseArmor : materials.horse);
-  neck.position.set(0.32, 0.68, 0);
-  neck.rotation.z = -0.42;
-  neck.castShadow = true;
-  horse.add(neck);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.16), armored ? materials.horseArmor : materials.horse);
-  head.position.set(0.48, 0.88, 0);
-  head.castShadow = true;
-  horse.add(head);
-  for (const x of [-0.2, 0.2]) {
-    for (const z of [-0.13, 0.13]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.42, 5), materials.horseDark);
-      leg.position.set(x, 0.2, z);
-      leg.castShadow = true;
-      horse.add(leg);
-    }
+  const coatMat = armored ? materials.horseArmor : materials.horse;
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: barracksLevel >= 4 ? '#f3c85c' : '#cbd5e1',
+    metalness: 0.82,
+    roughness: 0.22
+  });
+
+  // 1. Muscular Barrel, Chest & Hindquarters
+  const barrel = new THREE.Mesh(g.horseBarrel, coatMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.48, 0);
+  barrel.scale.set(0.92, 1, 1.04);
+  barrel.castShadow = true;
+  horse.add(barrel);
+
+  const chest = new THREE.Mesh(g.horseChest, coatMat);
+  chest.position.set(0, 0.5, 0.25);
+  chest.scale.set(0.9, 1.04, 0.95);
+  chest.castShadow = true;
+  horse.add(chest);
+
+  const rump = new THREE.Mesh(g.horseRump, coatMat);
+  rump.position.set(0, 0.51, -0.24);
+  rump.scale.set(0.92, 1.04, 0.98);
+  rump.castShadow = true;
+  horse.add(rump);
+
+  // Chest Barding Armor for Heavy Cavalry
+  if (armored) {
+    const barding = new THREE.Mesh(g.horseBardingChest, materials.horseArmor);
+    barding.position.set(0, 0.5, 0.265);
+    barding.rotation.x = Math.PI * 0.45;
+    barding.scale.set(0.94, 1.02, 1.05);
+    barding.castShadow = true;
+    horse.add(barding);
   }
-  const rider = createSoldier(THREE, materials, 'spear', barracksLevel);
-  rider.scale.setScalar(0.78);
-  rider.position.set(-0.02, 0.71, 0);
+
+  // 2. Arched Neck, Mane, Sculpted Head, Snout & Ears
+  const neckGroup = new THREE.Group();
+  neckGroup.position.set(0, 0.62, 0.34);
+  horse.add(neckGroup);
+
+  const neck = new THREE.Mesh(g.horseNeck, coatMat);
+  neck.position.set(0, 0.14, 0.08);
+  neck.rotation.x = 0.46;
+  neck.castShadow = true;
+  neckGroup.add(neck);
+
+  const mane = new THREE.Mesh(g.horseMane, materials.horseDark);
+  mane.position.set(0, 0.17, -0.02);
+  mane.rotation.x = 0.46;
+  neckGroup.add(mane);
+
+  const head = new THREE.Mesh(g.horseHead, coatMat);
+  head.position.set(0, 0.31, 0.22);
+  head.rotation.x = 0.42;
+  head.castShadow = true;
+  neckGroup.add(head);
+
+  const snout = new THREE.Mesh(g.horseSnout, materials.horseDark);
+  snout.position.set(0, 0.25, 0.34);
+  snout.rotation.x = 0.42;
+  neckGroup.add(snout);
+
+  if (armored) {
+    const chamfron = new THREE.Mesh(g.horseChamfron, trimMat);
+    chamfron.position.set(0, 0.33, 0.23);
+    chamfron.rotation.x = 0.42;
+    neckGroup.add(chamfron);
+  }
+
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(g.horseEar, coatMat);
+    ear.position.set(side * 0.048, 0.41, 0.16);
+    ear.rotation.x = -0.15;
+    neckGroup.add(ear);
+  }
+
+  // 3. Flowing Tail
+  const tail = new THREE.Mesh(g.horseTail, materials.horseDark);
+  tail.position.set(0, 0.42, -0.46);
+  tail.rotation.x = -0.38;
+  tail.castShadow = true;
+  horse.add(tail);
+
+  // 4. Four Articulated Legs with Hooves
+  const legs = [];
+  const legConfigs = [
+    [-0.11, 0.38, 0.28, 0],
+    [0.11, 0.38, 0.28, Math.PI],
+    [-0.11, 0.38, -0.26, Math.PI * 0.85],
+    [0.11, 0.38, -0.26, Math.PI * 1.85]
+  ];
+  for (const [lx, ly, lz, phase] of legConfigs) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(lx, ly, lz);
+    const upper = new THREE.Mesh(g.horseUpperLeg, coatMat);
+    upper.position.y = -0.1;
+    upper.castShadow = true;
+    const lower = new THREE.Mesh(g.horseLowerLeg, materials.horseDark);
+    lower.position.y = -0.27;
+    lower.castShadow = true;
+    const hoof = new THREE.Mesh(g.horseHoof, materials.boots);
+    hoof.position.y = -0.37;
+    legPivot.add(upper, lower, hoof);
+    legPivot.userData.phase = phase;
+    horse.add(legPivot);
+    legs.push(legPivot);
+  }
+
+  // 5. Leather Saddle & Mounted Warrior
+  const saddle = new THREE.Mesh(g.horseSaddle, materials.horseDark);
+  saddle.position.set(0, 0.67, 0.01);
+  saddle.castShadow = true;
+  horse.add(saddle);
+
+  const rider = createSoldier(THREE, materials, 'spear', barracksLevel, g);
+  rider.scale.setScalar(0.76);
+  rider.position.set(0, 0.64, 0.02);
   horse.add(rider);
+
+  horse.userData.legs = legs;
+  horse.userData.tail = tail;
+  horse.userData.rider = rider;
   return horse;
 }
 
@@ -1706,8 +2028,9 @@ export function createMapRenderer(root, state, config, mode) {
 
   const surfaceMaps = createProceduralSurfaceMaps(THREE);
   const particleTex = createSoftParticleTexture(THREE);
+  const unitGeo = createUnitGeometryCache(THREE);
 
-  /* Clean Smooth Ocean (No laggy polka-dot wave shader) */
+  /* Clean Smooth Ocean */
   const oceanMaterial = new THREE.MeshStandardMaterial({
     color: '#215475',
     roughness: 0.42,
@@ -1800,12 +2123,13 @@ export function createMapRenderer(root, state, config, mode) {
     soldierBody: new THREE.MeshStandardMaterial({ color: '#4c796d', roughness: 0.78 }),
     skin: new THREE.MeshStandardMaterial({ color: '#e1bb8e', roughness: 0.85 }),
     helmet: new THREE.MeshStandardMaterial({ color: '#c2a76f', metalness: 0.35, roughness: 0.52 }),
-    boots: new THREE.MeshStandardMaterial({ color: '#3c3d35', roughness: 0.95 }),
+    boots: new THREE.MeshStandardMaterial({ color: '#38362e', roughness: 0.92 }),
     wood: new THREE.MeshStandardMaterial({ color: '#765137', roughness: 0.9, bumpMap: surfaceMaps.woodBump, bumpScale: 0.015 }),
     metal: new THREE.MeshStandardMaterial({ color: '#d4dfd8', metalness: 0.72, roughness: 0.28 }),
-    horse: new THREE.MeshStandardMaterial({ color: '#805637', roughness: 0.72 }),
-    horseDark: new THREE.MeshStandardMaterial({ color: '#4c382b', roughness: 0.82 }),
-    horseArmor: new THREE.MeshStandardMaterial({ color: '#d8dae0', metalness: 0.58, roughness: 0.34 })
+    horse: new THREE.MeshStandardMaterial({ color: '#7a4d2e', roughness: 0.65 }),
+    horseDark: new THREE.MeshStandardMaterial({ color: '#3b291e', roughness: 0.82 }),
+    horseArmor: new THREE.MeshStandardMaterial({ color: '#d8dae0', metalness: 0.68, roughness: 0.28, bumpMap: surfaceMaps.armorBump, bumpScale: 0.014 }),
+    armorBump: surfaceMaps.armorBump
   };
 
   function cityPositionMap() {
@@ -1832,19 +2156,19 @@ export function createMapRenderer(root, state, config, mode) {
 
   function buildCitySquads(squadMaterials, barracksLevel) {
     const garrison = new THREE.Group();
-    for (const [x, z] of [[-0.34, 0.52], [0.34, 0.52]]) {
-      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel);
-      soldier.scale.setScalar(0.76);
-      soldier.position.set(x, -0.225, z);
+    for (const [x, z] of [[-0.36, 0.54], [0.36, 0.54]]) {
+      const soldier = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo);
+      soldier.scale.setScalar(0.84);
+      soldier.position.set(x, -0.125, z);
       garrison.add(soldier);
     }
 
     const guardGroup = new THREE.Group();
-    for (const [x, z] of [[-0.68, -0.48], [0.68, 0.48], [-0.68, 0.48], [0.68, -0.48]]) {
-      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel);
-      guard.scale.setScalar(0.66);
-      guard.position.set(x, -0.21, z);
-      guard.rotation.y = Math.atan2(-x, -z) + Math.PI;
+    for (const [x, z] of [[-0.72, -0.52], [0.72, 0.52], [-0.72, 0.52], [0.72, -0.52]]) {
+      const guard = createGarrisonSoldier(THREE, squadMaterials.soldierBody, squadMaterials.helmet, materials.metal, barracksLevel, unitGeo);
+      guard.scale.setScalar(0.75);
+      guard.position.set(x, -0.125, z);
+      guard.rotation.y = Math.atan2(x, z);
       guardGroup.add(guard);
     }
     return { garrison, guardGroup };
@@ -2302,6 +2626,7 @@ export function createMapRenderer(root, state, config, mode) {
       if (revealed && guardCount > 0) {
         visual.guardGroup.children.forEach((guard, idx) => {
           guard.visible = idx < Math.min(4, guardCount);
+          guard.position.y = -0.125 + Math.abs(Math.sin(elapsed * 2.4 + idx)) * 0.012;
         });
       }
 
@@ -2368,9 +2693,10 @@ export function createMapRenderer(root, state, config, mode) {
     const workerMaterials = { ...materials, soldierBody: materials.soldierBody.clone(), helmet: materials.helmet.clone() };
     workerMaterials.soldierBody.color.set(ownerColor(factionId, config));
     workerMaterials.helmet.color.set(ownerColor(factionId, config));
-    const model = createSoldier(THREE, workerMaterials, toolType, bLvl);
-    model.scale.setScalar(0.78);
+    const model = createSoldier(THREE, workerMaterials, toolType, bLvl, unitGeo);
+    model.scale.setScalar(0.84);
     group.add(model);
+    group.userData.model = model;
     group.userData.tools = [model.userData.tool];
     group.userData.type = team.type;
     group.userData.skinTier = getBarracksSkinInfo(bLvl).tier;
@@ -2386,6 +2712,42 @@ export function createMapRenderer(root, state, config, mode) {
     group.add(group.userData.label.sprite);
     scene.add(group);
     return group;
+  }
+
+  function animateWarriorPose(warrior, time, isMoving, isWorking = false) {
+    if (!warrior) return;
+    if (isMoving) {
+      const stride = Math.sin(time * 12);
+      if (warrior.userData.leftLeg) warrior.userData.leftLeg.rotation.x = stride * 0.55;
+      if (warrior.userData.rightLeg) warrior.userData.rightLeg.rotation.x = -stride * 0.55;
+      if (warrior.userData.leftArm) warrior.userData.leftArm.rotation.x = -stride * 0.32;
+      if (warrior.userData.rightArm) warrior.userData.rightArm.rotation.x = stride * 0.28;
+      if (warrior.userData.cape) warrior.userData.cape.rotation.x = 0.36 + Math.abs(stride) * 0.18;
+    } else if (isWorking) {
+      const chop = Math.sin(time * 9) * 0.65;
+      if (warrior.userData.leftLeg) warrior.userData.leftLeg.rotation.x = 0;
+      if (warrior.userData.rightLeg) warrior.userData.rightLeg.rotation.x = 0;
+      if (warrior.userData.rightArm) warrior.userData.rightArm.rotation.x = chop - 0.2;
+      if (warrior.userData.leftArm) warrior.userData.leftArm.rotation.x = chop * 0.4;
+    } else {
+      if (warrior.userData.leftLeg) warrior.userData.leftLeg.rotation.x = 0;
+      if (warrior.userData.rightLeg) warrior.userData.rightLeg.rotation.x = 0;
+      if (warrior.userData.rightArm) warrior.userData.rightArm.rotation.x = 0;
+      if (warrior.userData.leftArm) warrior.userData.leftArm.rotation.x = 0;
+    }
+  }
+
+  function animateHorsePose(horse, time) {
+    if (!horse) return;
+    for (const leg of horse.userData.legs || []) {
+      leg.rotation.x = Math.sin(time * 13 + leg.userData.phase) * 0.58;
+    }
+    if (horse.userData.tail) {
+      horse.userData.tail.rotation.x = -0.45 + Math.sin(time * 11) * 0.16;
+    }
+    if (horse.userData.rider?.userData?.cape) {
+      horse.userData.rider.userData.cape.rotation.x = 0.48 + Math.sin(time * 12) * 0.15;
+    }
   }
 
   function syncWorkerVisuals() {
@@ -2417,7 +2779,9 @@ export function createMapRenderer(root, state, config, mode) {
       const sitePosition = site ? worldPosition(site) : { x: 0, z: 0 };
       let x = sitePosition.x;
       let z = sitePosition.z;
-      if ((team.status === 'travelling' || team.status === 'returning') && source) {
+      let facingAngle = Math.PI / 2;
+      const isTravelling = (team.status === 'travelling' || team.status === 'returning') && Boolean(source);
+      if (isTravelling) {
         const homePosition = worldPosition(source);
         const returnStart = team.returnFrom ? worldPosition(team.returnFrom) : sitePosition;
         const travelStart = team.travelFrom ? worldPosition(team.travelFrom) : homePosition;
@@ -2426,11 +2790,11 @@ export function createMapRenderer(root, state, config, mode) {
         const to = team.status === 'returning' ? homePosition : sitePosition;
         x = from.x + (to.x - from.x) * progress;
         z = from.z + (to.z - from.z) * progress;
+        facingAngle = Math.atan2(to.x - from.x, to.z - from.z);
       }
-      visual.position.set(x, -0.12 + Math.abs(Math.sin(elapsed * 4 + team.id)) * 0.025, z);
-      visual.rotation.y = team.type === 'wood' ? Math.sin(elapsed * 2 + team.id) * 0.12 : Math.PI / 2;
-      const chop = Math.sin(elapsed * 9 + team.id) * 0.46;
-      for (const tool of visual.userData.tools) tool.rotation.z = team.status === 'working' ? chop : 0;
+      visual.position.set(x, -0.12 + Math.abs(Math.sin(elapsed * 5 + team.id)) * 0.025, z);
+      visual.rotation.y = isTravelling ? facingAngle : (team.type === 'wood' ? Math.sin(elapsed * 2 + team.id) * 0.16 : Math.PI / 2);
+      animateWarriorPose(visual.userData.model, elapsed + team.id, isTravelling, team.status === 'working');
       const label = visual.userData.label;
       const status = team.status === 'returning' ? `ĐANG VỀ ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}`
         : team.status === 'travelling' ? (team.travelFrom ? `TÌM BÃI · ${Math.floor(team.carried || 0)}/${team.carryCapacity || 500}` : 'ĐANG ĐI')
@@ -2451,28 +2815,46 @@ export function createMapRenderer(root, state, config, mode) {
     const shadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
-    shadow.scale.set(0.8, 0.62, 1);
+    shadow.scale.set(0.88, 0.72, 1);
     group.add(shadow);
     const sourceCity = state.territories.find((c) => c.id === march.sourceId);
     const bLvl = sourceCity?.barracksLevel || 1;
-    let model;
-    if (march.unitClass === 'cavalry' || march.unitClass === 'knights' || bLvl >= 3) {
-      model = createHorse(THREE, materials, march.unitClass === 'knights' || bLvl >= 4, bLvl);
+    const marchMats = {
+      ...materials,
+      soldierBody: materials.soldierBody.clone(),
+      helmet: materials.helmet.clone()
+    };
+    const tint = ownerColor(march.factionId, config);
+    marchMats.soldierBody.color.set(tint);
+    marchMats.helmet.color.set(tint);
+
+    const isCavalry = march.unitClass === 'cavalry' || march.unitClass === 'knights' || bLvl >= 3;
+    const warriors = [];
+    let horseModel = null;
+    if (isCavalry) {
+      horseModel = createHorse(THREE, marchMats, march.unitClass === 'knights' || bLvl >= 4, bLvl, unitGeo);
+      horseModel.scale.setScalar(0.95);
+      group.add(horseModel);
     } else {
-      model = new THREE.Group();
-      for (let i = 0; i < 3; i += 1) {
-        const soldier = createSoldier(THREE, materials, 'spear', bLvl);
-        soldier.scale.setScalar(0.66);
-        soldier.position.set((i - 1) * 0.2, 0, i === 1 ? 0.04 : -0.07);
-        model.add(soldier);
+      const squad = new THREE.Group();
+      const formation = [[0, 0.14], [-0.21, -0.06], [0.21, -0.06]];
+      for (const [fx, fz] of formation) {
+        const soldier = createSoldier(THREE, marchMats, 'spear', bLvl, unitGeo);
+        soldier.scale.setScalar(0.76);
+        soldier.position.set(fx, 0, fz);
+        squad.add(soldier);
+        warriors.push(soldier);
       }
+      group.add(squad);
     }
-    group.add(model);
+    group.userData.warriors = warriors;
+    group.userData.horseModel = horseModel;
+    group.userData.marchMats = marchMats;
     group.userData.label = makeRoundedLabel(THREE, 180, 64);
     group.userData.label.sprite.scale.set(1.05, 0.38, 1);
-    group.userData.label.sprite.position.set(0, 1.05, 0);
+    group.userData.label.sprite.position.set(0, 1.15, 0);
     const unitTag = bLvl >= 4 ? 'CẤM VỆ' : bLvl === 3 ? 'KỴ GIÁP' : bLvl === 2 ? 'GIÁP SẮT' : 'DÂN BINH';
-    paintLabel(group.userData.label, `${march.troops}`, `${unitTag} · C${bLvl}`, ownerColor(march.factionId, config));
+    paintLabel(group.userData.label, `${march.troops}`, `${unitTag} · C${bLvl}`, tint);
     group.add(group.userData.label.sprite);
     scene.add(group);
     return group;
@@ -2483,6 +2865,8 @@ export function createMapRenderer(root, state, config, mode) {
     for (const [id, visual] of marchVisuals) {
       if (!currentIds.has(id)) {
         scene.remove(visual);
+        visual.userData.marchMats?.soldierBody?.dispose();
+        visual.userData.marchMats?.helmet?.dispose();
         marchVisuals.delete(id);
       }
     }
@@ -2498,11 +2882,17 @@ export function createMapRenderer(root, state, config, mode) {
       const from = worldPosition(source);
       const to = worldPosition(target);
       const progress = Math.max(0, Math.min(1, march.elapsed / march.duration));
-      const wobble = Math.sin(elapsed * 10 + march.id) * 0.04;
+      const wobble = Math.abs(Math.sin(elapsed * 11 + march.id)) * 0.045;
       const mx = from.x + (to.x - from.x) * progress;
       const mz = from.z + (to.z - from.z) * progress;
-      visual.position.set(mx, -0.1 + wobble, mz);
+      visual.position.set(mx, -0.11 + wobble, mz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+
+      if (visual.userData.horseModel) {
+        animateHorsePose(visual.userData.horseModel, elapsed + march.id);
+      } else {
+        visual.userData.warriors.forEach((w, idx) => animateWarriorPose(w, elapsed + march.id + idx * 0.7, true, false));
+      }
 
       if (Math.random() < 0.2) {
         spawnSmokePuff(mx + (Math.random() - 0.5) * 0.25, 0.04, mz + (Math.random() - 0.5) * 0.25, true);
@@ -2515,14 +2905,15 @@ export function createMapRenderer(root, state, config, mode) {
     const shadow = new THREE.Mesh(contactShadow.geometry, contactShadow.material);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
-    shadow.scale.set(0.65, 0.5, 1);
+    shadow.scale.set(0.68, 0.55, 1);
     group.add(shadow);
-    const horse = createHorse(THREE, materials, false, 2);
-    horse.scale.setScalar(0.75);
+    const horse = createHorse(THREE, materials, false, 2, unitGeo);
+    horse.scale.setScalar(0.82);
     group.add(horse);
+    group.userData.horseModel = horse;
     const label = makeRoundedLabel(THREE, 180, 64);
     label.sprite.scale.set(1.05, 0.36, 1);
-    label.sprite.position.set(0, 1.08, 0);
+    label.sprite.position.set(0, 1.15, 0);
     paintLabel(label, 'TRINH SÁT', 'DÒ THÁM', '#7ce7c1');
     group.add(label.sprite);
     scene.add(group);
@@ -2553,8 +2944,9 @@ export function createMapRenderer(root, state, config, mode) {
       const wobble = Math.abs(Math.sin(elapsed * 14 + scout.id)) * 0.06;
       const sx = from.x + (to.x - from.x) * progress;
       const sz = from.z + (to.z - from.z) * progress;
-      visual.position.set(sx, -0.1 + wobble, sz);
+      visual.position.set(sx, -0.11 + wobble, sz);
       visual.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      animateHorsePose(visual.userData.horseModel, elapsed * 1.25 + scout.id);
 
       if (Math.random() < 0.25) {
         spawnSmokePuff(sx, 0.03, sz, true);

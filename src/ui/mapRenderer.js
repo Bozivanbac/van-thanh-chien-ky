@@ -824,7 +824,7 @@ function createFortressGroundBlend(THREE) {
 }
 
 function createFallbackTerrainTexture(THREE, territories) {
-  const size = 1024;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -852,17 +852,11 @@ function createFallbackTerrainTexture(THREE, territories) {
     + 0.15 * noise2D(x * 4.3, y * 4.3)
   );
 
-  const baseSize = 256;
-  const baseCanvas = document.createElement('canvas');
-  baseCanvas.width = baseSize;
-  baseCanvas.height = baseSize;
-  const baseCtx = baseCanvas.getContext('2d');
-  const img = baseCtx.createImageData(baseSize, baseSize);
-
-  for (let y = 0; y < baseSize; y += 1) {
-    for (let x = 0; x < baseSize; x += 1) {
-      const nx = (x / baseSize) * 9.5;
-      const ny = (y / baseSize) * 9.5;
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x / size) * 9.5;
+      const ny = (y / size) * 9.5;
       const elevation = fbm(nx, ny);
       const patch = noise2D(nx * 3.4 + 11.2, ny * 3.4 - 4.7);
       const t = Math.max(0, Math.min(1, elevation * 0.72 + patch * 0.28));
@@ -870,29 +864,28 @@ function createFallbackTerrainTexture(THREE, territories) {
       let r; let g; let b;
       if (t < 0.36) {
         const k = t / 0.36;
-        r = 68 + (98 - 68) * k;
-        g = 100 + (130 - 100) * k;
-        b = 44 + (54 - 44) * k;
+        r = 72 + (104 - 72) * k;
+        g = 108 + (138 - 108) * k;
+        b = 48 + (58 - 48) * k;
       } else if (t < 0.72) {
         const k = (t - 0.36) / 0.36;
-        r = 98 + (142 - 98) * k;
-        g = 130 + (158 - 130) * k;
-        b = 54 + (72 - 54) * k;
+        r = 104 + (146 - 104) * k;
+        g = 138 + (162 - 138) * k;
+        b = 58 + (76 - 58) * k;
       } else {
         const k = (t - 0.72) / 0.28;
-        r = 142 + (166 - 142) * k;
-        g = 158 + (168 - 158) * k;
-        b = 72 + (98 - 72) * k;
+        r = 146 + (168 - 146) * k;
+        g = 162 + (172 - 162) * k;
+        b = 76 + (102 - 76) * k;
       }
-      const idx = (y * baseSize + x) * 4;
+      const idx = (y * size + x) * 4;
       img.data[idx] = r;
       img.data[idx + 1] = g;
       img.data[idx + 2] = b;
       img.data[idx + 3] = 255;
     }
   }
-  baseCtx.putImageData(img, 0, 0);
-  ctx.drawImage(baseCanvas, 0, 0, size, size);
+  ctx.putImageData(img, 0, 0);
 
   const toTex = (world) => ({
     x: ((world.x / (40.1 * 2)) + 0.5) * size,
@@ -905,13 +898,13 @@ function createFallbackTerrainTexture(THREE, territories) {
   }
 
   for (const pt of cityPoints.values()) {
-    const rocky = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 18);
+    const rocky = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 10);
     rocky.addColorStop(0, 'rgba(136, 134, 114, 0.85)');
     rocky.addColorStop(0.55, 'rgba(148, 144, 112, 0.55)');
     rocky.addColorStop(1, 'rgba(148, 144, 112, 0)');
     ctx.fillStyle = rocky;
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -927,19 +920,19 @@ function createFallbackTerrainTexture(THREE, territories) {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const bend = (((city.id * 17 + neighborId * 31) % 2 === 0) ? 1 : -1) * Math.min(14, dist * 0.18);
+      const bend = (((city.id * 17 + neighborId * 31) % 2 === 0) ? 1 : -1) * Math.min(8, dist * 0.18);
       const ctrlX = (from.x + to.x) * 0.5 + (-dy / dist) * bend;
       const ctrlY = (from.y + to.y) * 0.5 + (dx / dist) * bend;
 
       ctx.strokeStyle = 'rgba(122, 112, 72, 0.48)';
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
       ctx.stroke();
 
       ctx.strokeStyle = 'rgba(206, 194, 138, 0.78)';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
@@ -947,22 +940,22 @@ function createFallbackTerrainTexture(THREE, territories) {
     }
   }
 
-  const isNearCity = (px, py, minDist = 18) => {
+  const isNearCity = (px, py, minDist = 10) => {
     for (const pt of cityPoints.values()) {
       if (Math.hypot(px - pt.x, py - pt.y) < minDist) return true;
     }
     return false;
   };
 
-  for (let i = 0; i < 1600; i += 1) {
+  for (let i = 0; i < 1100; i += 1) {
     const px = hash(i * 1.13, 3.7) * size;
     const py = hash(7.9, i * 1.71) * size;
-    if (isNearCity(px, py, 18)) continue;
+    if (isNearCity(px, py, 10)) continue;
 
     const forestDensity = fbm((px / size) * 11 + 4.2, (py / size) * 11 - 2.8);
     if (forestDensity < 0.46) continue;
 
-    const treeR = 2.5 + hash(i, 9.1) * 3.5;
+    const treeR = 1.4 + hash(i, 9.1) * 2.0;
     ctx.fillStyle = forestDensity > 0.62 ? '#294d25' : '#386330';
     ctx.beginPath();
     ctx.arc(px, py, treeR, 0, Math.PI * 2);
@@ -971,6 +964,7 @@ function createFallbackTerrainTexture(THREE, territories) {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -2119,10 +2113,17 @@ export function createMapRenderer(root, state, config, mode) {
   if (terrainAsset?.url) {
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
-    const terrainTexture = loader.load(terrainAsset.url, undefined, undefined, (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`));
-    terrainTexture.colorSpace = THREE.SRGBColorSpace;
-    grassMaterial.map = terrainTexture;
-    grassMaterial.needsUpdate = true;
+    loader.load(
+      terrainAsset.url,
+      (loadedTex) => {
+        loadedTex.colorSpace = THREE.SRGBColorSpace;
+        loadedTex.needsUpdate = true;
+        grassMaterial.map = loadedTex;
+        grassMaterial.needsUpdate = true;
+      },
+      undefined,
+      (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`)
+    );
   }
   createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.19, phase: 0.3, material: beachMaterial });
   createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.13, phase: 0.3, material: grassMaterial });
@@ -3354,7 +3355,7 @@ export function createMapRenderer(root, state, config, mode) {
         disposeObjectTree(visual.fortress, sharedFortMatSet);
         visual.fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats, fMats.flag);
         visual.fortress.position.y = -0.112;
-        visual.group.add(visual.fortress);
+        group.add(visual.fortress);
         visual.fortressLevel = city.level;
       }
       const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
@@ -4120,62 +4121,58 @@ export function createMapRenderer(root, state, config, mode) {
     hud.fields.cityInterior.classList.remove('show');
   }
 
+  buttons.enterCity.addEventListener('click', () => openCityInterior(state.selectedSource));
+  buttons.modalEnterCity.addEventListener('click', () => openCityInterior(modalCityId));
+  buttons.cityBack.addEventListener('click', closeCityInterior);
+
   function updateFrustum() {
     const width = Math.max(1, root.clientWidth || GAME_WIDTH);
     const height = Math.max(1, root.clientHeight || GAME_HEIGHT);
     const aspect = width / height;
-    const halfHeight = viewHeight;
-    const halfWidth = halfHeight * aspect;
-    camera.left = -halfWidth;
-    camera.right = halfWidth;
-    camera.top = halfHeight;
-    camera.bottom = -halfHeight;
+    const isLandscape = aspect > 1.05;
+    const effectiveHeight = isLandscape ? viewHeight * 0.85 : viewHeight;
+
+    camera.left = -effectiveHeight * aspect * 0.5;
+    camera.right = effectiveHeight * aspect * 0.5;
+    camera.top = effectiveHeight * 0.5;
+    camera.bottom = -effectiveHeight * 0.5;
+
+    halfViewX = (camera.right - camera.left) * 0.52;
+    halfViewZ = effectiveHeight * 0.72;
+
     camera.updateProjectionMatrix();
-
-    halfViewX = halfWidth * 1.15;
-    halfViewZ = halfHeight * 1.35;
+    canvasRenderer.setSize(width, height, false);
   }
+  updateFrustum();
+  focusHomeCity();
 
-  function panByPixels(deltaX, deltaY) {
-    const width = Math.max(1, canvas.clientWidth || root.clientWidth || GAME_WIDTH);
-    const height = Math.max(1, canvas.clientHeight || root.clientHeight || GAME_HEIGHT);
-    const worldPerPixelX = (camera.right - camera.left) / width;
-    const worldPerPixelZ = ((camera.top - camera.bottom) / height) * 1.15;
-    const nextX = Math.max(-34, Math.min(34, cameraTarget.x - deltaX * worldPerPixelX));
-    const nextZ = Math.max(-34, Math.min(34, cameraTarget.z - deltaY * worldPerPixelZ));
-    camera.position.x += nextX - cameraTarget.x;
-    camera.position.z += nextZ - cameraTarget.z;
-    cameraTarget.x = nextX;
-    cameraTarget.z = nextZ;
-    camera.lookAt(cameraTarget);
+  function setPointer(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
   }
 
   function screenToWorld(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    setPointer(clientX, clientY);
     raycaster.setFromCamera(pointer, camera);
-    const hitPoint = new THREE.Vector3();
-    return raycaster.ray.intersectPlane(groundPlane, hitPoint) ? hitPoint : null;
+    const hit = new THREE.Vector3();
+    return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
   }
 
   function pickTerritory(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    setPointer(clientX, clientY);
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(tileMeshes, false);
-    if (hits[0]?.object?.userData?.territoryId) {
+    if (hits.length > 0 && hits[0].object?.userData?.territoryId != null) {
       return hits[0].object.userData.territoryId;
     }
-
-    const groundPt = screenToWorld(clientX, clientY);
-    if (!groundPt) return null;
+    const worldHit = screenToWorld(clientX, clientY);
+    if (!worldHit) return null;
     let closestId = null;
-    let bestDist = 1.48;
+    let bestDist = 1.25;
     for (const city of state.territories) {
       const pos = worldPosition(city);
-      const dist = Math.hypot(groundPt.x - pos.x, groundPt.z - pos.z);
+      const dist = Math.hypot(worldHit.x - pos.x, worldHit.z - pos.z);
       if (dist < bestDist) {
         bestDist = dist;
         closestId = city.id;
@@ -4184,379 +4181,433 @@ export function createMapRenderer(root, state, config, mode) {
     return closestId;
   }
 
-  const pointers = new Map();
-  let gesture = null;
-  let onSelectCity = () => {};
-  let onMoveCity = () => {};
-  let onOpenAttack = () => null;
-  let onConfirmAttack = () => false;
-
-  function pointerCenter() {
-    const values = [...pointers.values()];
-    return { x: (values[0].x + values[1].x) / 2, y: (values[0].y + values[1].y) / 2, distance: Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y) };
+  function clampCameraTarget() {
+    const maxOffset = Math.max(16, 42 - viewHeight * 0.45);
+    const clampedX = Math.max(-maxOffset, Math.min(maxOffset, cameraTarget.x));
+    const clampedZ = Math.max(-maxOffset, Math.min(maxOffset, cameraTarget.z));
+    const diffX = clampedX - cameraTarget.x;
+    const diffZ = clampedZ - cameraTarget.z;
+    cameraTarget.x = clampedX;
+    cameraTarget.z = clampedZ;
+    camera.position.x += diffX;
+    camera.position.z += diffZ;
   }
 
-  function handlePointerDown(event) {
-    canvas.setPointerCapture?.(event.pointerId);
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    panVelocityX = 0;
-    panVelocityZ = 0;
-    if (pointers.size === 2) {
-      const pair = pointerCenter();
-      gesture = { kind: 'pinch', x: pair.x, y: pair.y, distance: Math.max(10, pair.distance), viewHeight };
-      return;
-    }
-    const cityId = pickTerritory(event.clientX, event.clientY);
-    gesture = { kind: mode === 'edit' && cityId ? 'move-city' : 'tap-or-pan', cityId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false };
-    if (gesture.kind === 'move-city') onSelectCity(cityId);
+  function moveCameraByScreen(deltaX, deltaY) {
+    const rect = canvas.getBoundingClientRect();
+    const worldPerPixelX = (camera.right - camera.left) / Math.max(1, rect.width);
+    const worldPerPixelZ = (camera.top - camera.bottom) / Math.max(1, rect.height);
+    const moveX = -deltaX * worldPerPixelX;
+    const moveZ = -deltaY * worldPerPixelZ;
+    camera.position.x += moveX;
+    camera.position.z += moveZ;
+    cameraTarget.x += moveX;
+    cameraTarget.z += moveZ;
+    clampCameraTarget();
+    camera.lookAt(cameraTarget);
+    return { moveX, moveZ };
   }
 
-  function handlePointerMove(event) {
-    if (!pointers.has(event.pointerId)) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size >= 2) {
-      const pair = pointerCenter();
-      if (!gesture || gesture.kind !== 'pinch') gesture = { kind: 'pinch', x: pair.x, y: pair.y, distance: Math.max(10, pair.distance), viewHeight };
-      panByPixels(pair.x - gesture.x, pair.y - gesture.y);
-      viewHeight = Math.max(MIN_VIEW_HEIGHT, Math.min(MAX_VIEW_HEIGHT, gesture.viewHeight * (gesture.distance / Math.max(10, pair.distance))));
-      updateFrustum();
-      gesture.x = pair.x;
-      gesture.y = pair.y;
-      return;
-    }
-    if (!gesture) return;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
-    if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 7) gesture.moved = true;
-    gesture.x = event.clientX;
-    gesture.y = event.clientY;
-    if (gesture.kind === 'move-city' && gesture.moved) {
-      const world = screenToWorld(event.clientX, event.clientY);
-      if (world) onMoveCity(gesture.cityId, mapPosition(world));
-      return;
-    }
-    if (gesture.moved) {
-      panByPixels(dx, dy);
-      panVelocityX = dx * 0.45;
-      panVelocityZ = dy * 0.45;
-    }
-  }
-
-  function handlePointerUp(event) {
-    pointers.delete(event.pointerId);
-    canvas.releasePointerCapture?.(event.pointerId);
-    if (!gesture) return;
-    const active = gesture;
-    gesture = null;
-    if (pointers.size === 1) {
-      const remaining = [...pointers.values()][0];
-      gesture = { kind: 'tap-or-pan', cityId: null, startX: remaining.x, startY: remaining.y, x: remaining.x, y: remaining.y, moved: true };
-      return;
-    }
-    if (active.kind === 'pinch' || active.moved) return;
-    const tappedCity = active.cityId ?? pickTerritory(event.clientX, event.clientY);
-    if (tappedCity) {
-      if (mode === 'play') {
-        const cityObj = state.territories.find((c) => c.id === tappedCity);
-        if (state.pendingSourceId) {
-          if (cityObj && cityObj.owner !== PLAYER_FACTION) {
-            const order = (typeof onOpenAttack === 'function' ? onOpenAttack(tappedCity) : null) || buildFallbackAttackOrder(tappedCity);
-            if (order) {
-              state.pendingSourceId = null;
-              openDeployment(order);
-              lastHudKey = '';
-              syncHud();
-              return;
-            }
-          }
-          onSelectCity(tappedCity);
-          state.pendingSourceId = null;
-          lastHudKey = '';
-          syncHud();
-        } else {
-          if (cityObj && cityObj.owner === PLAYER_FACTION) {
-            state.selectedSource = cityObj.id;
-            lastHudKey = '';
-            syncHud();
-          }
-          openCityModal(tappedCity);
-        }
-      } else {
-        onSelectCity(tappedCity);
-      }
-    }
-  }
-
-  function handleWheel(event) {
-    event.preventDefault();
-    panVelocityX = 0;
-    panVelocityZ = 0;
-    const factor = event.deltaY > 0 ? 1.08 : 0.92;
+  function zoomAroundClient(factor, clientX, clientY) {
+    const before = screenToWorld(clientX, clientY);
     viewHeight = Math.max(MIN_VIEW_HEIGHT, Math.min(MAX_VIEW_HEIGHT, viewHeight * factor));
     updateFrustum();
+    const after = screenToWorld(clientX, clientY);
+    if (before && after) {
+      camera.position.x += before.x - after.x;
+      camera.position.z += before.z - after.z;
+      cameraTarget.x += before.x - after.x;
+      cameraTarget.z += before.z - after.z;
+      clampCameraTarget();
+      camera.lookAt(cameraTarget);
+    }
   }
 
-  function handleKeyDown(event) {
-    if (event.key === 'Escape') {
-      if (hud.capitalConfirm.classList.contains('show')) { closeCapitalConfirm(); return; }
-      if (activeDeployment) { closeDeployment(); return; }
-      if (modalCityId) { closeCityModal(); return; }
-      if (interiorCityId) { closeCityInterior(); return; }
-    }
-    const step = 36;
-    if (event.key === 'ArrowLeft' || event.key === 'a') panByPixels(step, 0);
-    if (event.key === 'ArrowRight' || event.key === 'd') panByPixels(-step, 0);
-    if (event.key === 'ArrowUp' || event.key === 'w') panByPixels(0, step);
-    if (event.key === 'ArrowDown' || event.key === 's') panByPixels(0, -step);
-  }
+  function bindControls(handlers) {
+    const pointers = new Map();
+    let gesture = null;
+    let lastTap = { id: null, time: 0, x: 0, y: 0 };
 
-  canvas.addEventListener('pointerdown', handlePointerDown);
-  canvas.addEventListener('pointermove', handlePointerMove);
-  canvas.addEventListener('pointerup', handlePointerUp);
-  canvas.addEventListener('pointercancel', handlePointerUp);
-  canvas.addEventListener('wheel', handleWheel, { passive: false });
-  window.addEventListener('keydown', handleKeyDown);
+    const handleCityTap = (territoryId, clientX, clientY) => {
+      const now = performance.now();
+      const isDoubleTap = territoryId === lastTap.id
+        && now - lastTap.time < 420
+        && Math.hypot(clientX - lastTap.x, clientY - lastTap.y) < 34;
+      lastTap = { id: territoryId, time: now, x: clientX, y: clientY };
 
-  buttons.enterCity.addEventListener('click', () => openCityInterior(state.selectedSource));
-  buttons.modalEnterCity.addEventListener('click', () => openCityInterior(modalCityId || state.selectedSource));
-  buttons.cityBack.addEventListener('click', closeCityInterior);
-
-  buttons.attackMode.addEventListener('click', () => {
-    if (!modalCityId) return;
-    const targetId = modalCityId;
-    const target = state.territories.find((entry) => entry.id === targetId);
-    if (!target) return;
-
-    if (target.owner === PLAYER_FACTION) {
-      closeCityModal();
-      state.selectedSource = targetId;
-      state.pendingSourceId = targetId;
-      state.lastAction = {
-        territoryId: targetId,
-        message: `⚔️ Xuất quân từ ${target.name}: Chạm thành địch lân cận để đánh!`
-      };
-      lastHudKey = '';
-      syncHud();
-      return;
-    }
-
-    const order = (typeof onOpenAttack === 'function' ? onOpenAttack(targetId) : null) || buildFallbackAttackOrder(targetId);
-    if (order) {
-      openDeployment(order);
-    } else {
-      state.lastAction = {
-        territoryId: targetId,
-        message: isProtectedCapital(state, target)
-          ? `🛡️ ${target.name} là thủ đô đang được bảo hộ, chưa thể tấn công!`
-          : `🔒 Không có thành đồng minh nào nối đường trực tiếp hoặc đủ >1 quân để đánh ${target.name}!`
-      };
-      closeCityModal();
-      lastHudKey = '';
-      syncHud();
-    }
-  });
-
-  buttons.troopSlider.addEventListener('input', (event) => setDeploymentCount(event.target.value));
-  buttons.troopMinus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) - 1));
-  buttons.troopPlus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) + 1));
-  buttons.troopRecommended.addEventListener('click', () => {
-    if (!activeDeployment) return;
-    const target = state.territories.find((c) => c.id === activeDeployment.targetId);
-    const revealed = isCityIntelVisible(target);
-    setDeploymentCount(revealed ? activeDeployment.recommendedTroops : Math.max(1, Math.floor(activeDeployment.maxTroops * 0.5)));
-  });
-  buttons.deployCancel.addEventListener('click', closeDeployment);
-  buttons.deployClose.addEventListener('click', closeDeployment);
-  buttons.deployConfirm.addEventListener('click', () => {
-    if (!activeDeployment) return;
-    const order = activeDeployment;
-    const troopCount = Number(buttons.troopSlider.value);
-    let sent = onConfirmAttack(order.targetId, troopCount);
-
-    if (!sent) {
-      const source = state.territories.find((c) => c.id === order.sourceId && c.owner === PLAYER_FACTION);
-      const target = state.territories.find((c) => c.id === order.targetId);
-      if (source && target && Math.floor(source.units) > 1) {
-        const safeTroops = Math.max(1, Math.min(Math.floor(source.units) - 1, troopCount));
-        source.units -= safeTroops;
-        const dist = Math.hypot(target.x - source.x, target.y - source.y);
-        const duration = Math.max(2.6, Math.min(8.0, dist / 60));
-        if (!Array.isArray(state.marches)) state.marches = [];
-        state.marches.push({
-          id: `march_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
-          factionId: PLAYER_FACTION,
-          sourceId: source.id,
-          targetId: target.id,
-          troops: safeTroops,
-          unitClass: (source.barracksLevel || 1) >= 4 ? 'knights' : (source.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
-          elapsed: 0,
-          duration
-        });
-        state.lastAction = {
-          territoryId: target.id,
-          message: `⚔️ Đã xuất ${safeTroops} quân từ ${source.name} tiến đánh ${target.name}!`
-        };
-        sent = true;
+      const clickedCity = state.territories.find((entry) => entry.id === territoryId);
+      if (isDoubleTap && mode === 'play' && clickedCity?.owner === PLAYER_FACTION) {
+        handlers.onSelectTerritory(territoryId);
+        openCityInterior(territoryId);
+        return;
       }
-    }
 
-    if (sent) {
-      soundEngine.playMarchHorn();
-      closeDeployment();
-      lastHudKey = '';
-      syncHud();
-    }
-  });
-  buttons.abandonCapital.addEventListener('click', openCapitalConfirm);
-  buttons.capitalCancel.addEventListener('click', closeCapitalConfirm);
+      if (mode === 'play' && state.pendingSourceId) {
+        if (territoryId === state.pendingSourceId) {
+          handlers.onSelectTerritory(territoryId);
+          openCityModal(territoryId);
+          return;
+        }
+        const order = handlers.onSelectTerritory(territoryId);
+        if (order && typeof order === 'object') {
+          openDeployment(order);
+          return;
+        }
+        const fallback = buildFallbackAttackOrder(territoryId);
+        if (fallback) {
+          openDeployment(fallback);
+          return;
+        }
+        openCityModal(territoryId);
+        return;
+      }
 
-  let resizeObserver = null;
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
-      canvasRenderer.setSize(root.clientWidth || GAME_WIDTH, root.clientHeight || GAME_HEIGHT, false);
-      updateFrustum();
+      const result = handlers.onSelectTerritory(territoryId);
+      if (result && typeof result === 'object') {
+        openDeployment(result);
+        return;
+      }
+
+      openCityModal(territoryId);
+    };
+
+    const startGesture = (clientX, clientY, pointerId) => {
+      panVelocityX = 0;
+      panVelocityZ = 0;
+      const territoryId = mode === 'edit' ? pickTerritory(clientX, clientY) : null;
+      gesture = {
+        type: territoryId ? 'city' : 'pan',
+        territoryId,
+        pointerId,
+        startX: clientX,
+        startY: clientY,
+        lastX: clientX,
+        lastY: clientY,
+        lastTime: performance.now(),
+        moved: false
+      };
+    };
+
+    canvas.addEventListener('pointerdown', (event) => {
+      soundEngine.unlock();
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      canvas.setPointerCapture?.(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) {
+        startGesture(event.clientX, event.clientY, event.pointerId);
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        gesture = {
+          type: 'pinch',
+          distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+          centerX: (a.x + b.x) / 2,
+          centerY: (a.y + b.y) / 2
+        };
+      }
+      event.preventDefault();
     });
-    resizeObserver.observe(root);
+
+    canvas.addEventListener('pointermove', (event) => {
+      if (!pointers.has(event.pointerId) || !gesture) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (gesture.type === 'pinch' && pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        const centerX = (a.x + b.x) / 2;
+        const centerY = (a.y + b.y) / 2;
+        moveCameraByScreen(centerX - gesture.centerX, centerY - gesture.centerY);
+        zoomAroundClient(gesture.distance / distance, centerX, centerY);
+        gesture.distance = distance;
+        gesture.centerX = centerX;
+        gesture.centerY = centerY;
+        return;
+      }
+      if (event.pointerId !== gesture.pointerId) return;
+      if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 6) gesture.moved = true;
+      if (!gesture.moved) return;
+
+      if (gesture.type === 'city' && mode === 'edit') {
+        const world = screenToWorld(event.clientX, event.clientY);
+        if (world) handlers.onMoveTerritory(gesture.territoryId, mapPosition(world));
+      } else {
+        const now = performance.now();
+        const dt = Math.max(0.008, (now - gesture.lastTime) / 1000);
+        const { moveX, moveZ } = moveCameraByScreen(event.clientX - gesture.lastX, event.clientY - gesture.lastY);
+        panVelocityX = (moveX / dt) * 0.45;
+        panVelocityZ = (moveZ / dt) * 0.45;
+        gesture.lastTime = now;
+      }
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
+    });
+
+    const releasePointer = (event) => {
+      if (!pointers.has(event.pointerId)) return;
+      pointers.delete(event.pointerId);
+      if (gesture && !gesture.moved && event.pointerId === gesture.pointerId && event.type === 'pointerup') {
+        const clickedId = pickTerritory(event.clientX, event.clientY);
+        if (clickedId) {
+          handleCityTap(clickedId, event.clientX, event.clientY);
+        } else if (mode === 'play' && state.pendingSourceId) {
+          handlers.onSelectTerritory(state.pendingSourceId);
+        }
+      }
+      if (pointers.size === 1) {
+        const [id, point] = [...pointers.entries()][0];
+        startGesture(point.x, point.y, id);
+      } else if (pointers.size === 0) {
+        gesture = null;
+      }
+    };
+    canvas.addEventListener('pointerup', releasePointer);
+    canvas.addEventListener('pointercancel', releasePointer);
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      zoomAroundClient(event.deltaY > 0 ? 1.1 : 0.9, event.clientX, event.clientY);
+    }, { passive: false });
+
+    const triggerAttackFromModal = () => {
+      const targetId = modalCityId;
+      if (!targetId) return;
+      const targetCity = state.territories.find((c) => c.id === targetId);
+      if (!targetCity) return;
+
+      if (targetCity.owner === PLAYER_FACTION) {
+        state.selectedSource = targetCity.id;
+        const result = handlers.onAttackMode();
+        closeCityModal();
+        if (result && typeof result === 'object') {
+          openDeployment(result);
+        }
+      } else {
+        const fallbackOrder = buildFallbackAttackOrder(targetCity.id);
+        if (fallbackOrder) {
+          state.selectedSource = fallbackOrder.sourceId;
+          const result = handlers.onSelectTerritory(targetCity.id);
+          if (result && typeof result === 'object') {
+            openDeployment(result);
+          } else {
+            openDeployment(fallbackOrder);
+          }
+        } else {
+          const result = handlers.onSelectTerritory(targetCity.id);
+          if (result && typeof result === 'object') {
+            openDeployment(result);
+          } else {
+            closeCityModal();
+          }
+        }
+      }
+    };
+
+    buttons.attackMode.addEventListener('click', triggerAttackFromModal);
+
+    buttons.mapGuardOut.addEventListener('click', () => {
+      if (modalCityId) handlers.onChangeCityGuard(modalCityId, 1);
+      lastModalKey = '';
+      syncCityModal();
+    });
+    buttons.mapGuardIn.addEventListener('click', () => {
+      if (modalCityId) handlers.onChangeCityGuard(modalCityId, -1);
+      lastModalKey = '';
+      syncCityModal();
+    });
+
+    buttons.guardOut.addEventListener('click', () => {
+      if (interiorCityId) handlers.onChangeCityGuard(interiorCityId, 1);
+      lastInteriorKey = '';
+      syncCityInterior();
+    });
+    buttons.guardIn.addEventListener('click', () => {
+      if (interiorCityId) handlers.onChangeCityGuard(interiorCityId, -1);
+      lastInteriorKey = '';
+      syncCityInterior();
+    });
+    for (const [type, button] of Object.entries(buttons.buildingUpgrade)) {
+      button.addEventListener('click', () => {
+        if (interiorCityId) handlers.onUpgradeBuilding(interiorCityId, type);
+        lastInteriorKey = '';
+        syncCityInterior();
+      });
+    }
+    buttons.upgrade.addEventListener('click', () => {
+      if (modalCityId) state.selectedSource = modalCityId;
+      handlers.onUpgrade();
+      lastModalKey = '';
+      syncCityModal();
+    });
+    buttons.troopSlider.addEventListener('input', (event) => setDeploymentCount(event.target.value));
+    buttons.troopMinus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) - 1));
+    buttons.troopPlus.addEventListener('click', () => setDeploymentCount(Number(buttons.troopSlider.value) + 1));
+    buttons.troopRecommended.addEventListener('click', () => setDeploymentCount(activeDeployment?.recommendedTroops || 1));
+    buttons.deployCancel.addEventListener('click', () => {
+      closeDeployment();
+      handlers.onCancelDeployment();
+    });
+    buttons.deployClose.addEventListener('click', () => {
+      closeDeployment();
+      handlers.onCancelDeployment();
+    });
+    buttons.deployConfirm.addEventListener('click', () => {
+      if (!activeDeployment) return;
+      const order = { ...activeDeployment, troops: Number(buttons.troopSlider.value) };
+      closeDeployment();
+      const confirmed = handlers.onConfirmDeployment(order);
+      if (!confirmed) {
+        const src = state.territories.find((c) => c.id === order.sourceId);
+        const tgt = state.territories.find((c) => c.id === order.targetId);
+        if (src && tgt && src.owner === PLAYER_FACTION && src.units > order.troops) {
+          src.units -= order.troops;
+          if (!Array.isArray(state.marches)) state.marches = [];
+          const dist = Math.hypot(tgt.x - src.x, tgt.y - src.y);
+          state.marches.push({
+            id: `march_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            factionId: PLAYER_FACTION,
+            sourceId: src.id,
+            targetId: tgt.id,
+            troops: order.troops,
+            unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
+            elapsed: 0,
+            duration: Math.max(2.2, Math.min(6.0, dist / 65))
+          });
+          soundEngine.playMarchHorn();
+          state.lastAction = {
+            territoryId: tgt.id,
+            message: `⚔️ Xuất ${order.troops} quân từ ${src.name} tiến đánh ${tgt.name}!`
+          };
+          lastHudKey = '';
+          syncHud();
+        }
+      }
+    });
+    buttons.abandonCapital.addEventListener('click', openCapitalConfirm);
+    buttons.capitalCancel.addEventListener('click', closeCapitalConfirm);
+    buttons.capitalConfirm.addEventListener('click', () => {
+      closeCapitalConfirm();
+      handlers.onAbandonCapital();
+    });
   }
 
-  function renderFrame(deltaSeconds = 1 / 60) {
+  function render(deltaSeconds = 0) {
     if (disposed) return;
-    const safeDelta = Math.min(0.1, Math.max(0.001, deltaSeconds));
-    elapsed += safeDelta;
+    const clampedDelta = Math.min(0.1, Math.max(0, deltaSeconds));
+    elapsed += clampedDelta;
 
-    enforceBalancedEconomyAndCaps(safeDelta);
+    enforceBalancedEconomyAndCaps(clampedDelta);
 
-    if (Math.abs(panVelocityX) > 0.08 || Math.abs(panVelocityZ) > 0.08) {
-      panByPixels(panVelocityX, panVelocityZ);
-      panVelocityX *= 0.86;
-      panVelocityZ *= 0.86;
+    if (Math.abs(panVelocityX) > 0.01 || Math.abs(panVelocityZ) > 0.01) {
+      camera.position.x += panVelocityX * clampedDelta;
+      camera.position.z += panVelocityZ * clampedDelta;
+      cameraTarget.x += panVelocityX * clampedDelta;
+      cameraTarget.z += panVelocityZ * clampedDelta;
+      clampCameraTarget();
+      camera.lookAt(cameraTarget);
+      const decay = Math.pow(0.04, clampedDelta);
+      panVelocityX *= decay;
+      panVelocityZ *= decay;
     }
 
     refreshMapOverlaysForEdit();
     syncCityVisuals();
     syncWorkerVisuals();
-    syncMarchVisuals(safeDelta);
-    syncScoutVisuals(safeDelta);
+    syncMarchVisuals(clampedDelta);
+    syncScoutVisuals(clampedDelta);
     syncNatureAnimations();
-    syncAtmosphericEffects(safeDelta);
+    syncAtmosphericEffects(clampedDelta);
     syncImpactEffects();
 
-    hudAccum += safeDelta;
-    if (hudAccum >= 0.14) {
+    hudAccum += clampedDelta;
+    if (hudAccum >= 0.12) {
       hudAccum = 0;
       syncHud();
       if (modalCityId) syncCityModal();
       if (interiorCityId) syncCityInterior();
     }
 
-    hud.victory.classList.toggle('show', mode === 'play' && state.winner === PLAYER_FACTION);
+    hud.victory.classList.toggle('show', mode === 'play' && Boolean(state.winner));
+    if (state.winner && state.winner !== PLAYER_FACTION) {
+      hud.victory.querySelector('b').textContent = `${BOT_LABELS[state.winner] || 'ĐỊCH'} THẮNG!`;
+      hud.victory.querySelector('span').textContent = 'Một lãnh chúa địch đã thống nhất Vạn Thành.';
+    }
     canvasRenderer.render(scene, camera);
   }
 
-  focusHomeCity();
-  updateFrustum();
-  renderFrame(1 / 60);
-  syncHud();
-
-  return {
-    render: renderFrame,
-    setHandlers(handlers) {
-      onSelectCity = handlers.onSelectCity || onSelectCity;
-      onMoveCity = handlers.onMoveCity || onMoveCity;
-      onOpenAttack = handlers.onOpenAttack || onOpenAttack;
-      onConfirmAttack = handlers.onConfirmAttack || onConfirmAttack;
-      buttons.upgrade.onclick = () => {
-        if (modalCityId) {
-          state.selectedSource = modalCityId;
-          handlers.onUpgrade?.();
-        }
-      };
-      buttons.guardOut.onclick = () => interiorCityId && handlers.onSetGuard?.(interiorCityId, 1);
-      buttons.guardIn.onclick = () => interiorCityId && handlers.onSetGuard?.(interiorCityId, -1);
-      buttons.mapGuardOut.onclick = () => modalCityId && handlers.onSetGuard?.(modalCityId, 1);
-      buttons.mapGuardIn.onclick = () => modalCityId && handlers.onSetGuard?.(modalCityId, -1);
-      for (const [type, button] of Object.entries(buttons.buildingUpgrade)) {
-        button.onclick = () => interiorCityId && handlers.onUpgradeBuilding?.(interiorCityId, type);
-      }
-      buttons.capitalConfirm.onclick = () => {
-        closeCapitalConfirm();
-        handlers.onAbandonCapital?.();
-      };
-    },
-    dispose() {
-      disposed = true;
-      if (battleToastTimer) clearTimeout(battleToastTimer);
-      resizeObserver?.disconnect();
-      root.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      canvas.removeEventListener('pointerdown', handlePointerDown);
-      canvas.removeEventListener('pointermove', handlePointerMove);
-      canvas.removeEventListener('pointerup', handlePointerUp);
-      canvas.removeEventListener('pointercancel', handlePointerUp);
-      canvas.removeEventListener('wheel', handleWheel);
-      window.removeEventListener('keydown', handleKeyDown);
-      for (const visual of cityVisuals.values()) {
-        visual.label.texture.dispose();
-        visual.label.sprite.material.dispose();
-      }
-      for (const visual of workerVisuals.values()) {
-        if (visual.userData.label) {
-          visual.userData.label.texture.dispose();
-          visual.userData.label.sprite.material.dispose();
-        }
-      }
-      for (const visual of marchVisuals.values()) {
-        if (visual.userData.label) {
-          visual.userData.label.texture.dispose();
-          visual.userData.label.sprite.material.dispose();
-        }
-      }
-      for (const visual of scoutVisuals.values()) {
-        if (visual.userData.label) {
-          visual.userData.label.texture.dispose();
-          visual.userData.label.sprite.material.dispose();
-        }
-      }
-      for (const puff of smokePool) {
-        puff.material.dispose();
-      }
-      particleTex.dispose();
-      contactShadow.geometry.dispose();
-      contactShadow.material.dispose();
-      contactShadow.texture.dispose();
-      groundBlendMaterial.map?.dispose();
-      groundBlendMaterial.dispose();
-      groundBlendGeo.dispose();
-      tileGeo.dispose();
-      pickZoneGeo.dispose();
-      pickZoneMat.dispose();
-      edgeRingGeo.dispose();
-      guardRingGeo.dispose();
-      guardRingMat.dispose();
-      selectRingGeo.dispose();
-      disposeTerritoryRegions(scene, territoryRegions);
-      routeVisual.geometry.dispose();
-      routeVisual.material.dispose();
-      for (const g of Object.values(unitGeo)) g.dispose();
-      for (const m of Object.values(materials)) m.dispose();
-      for (const m of sharedFortMatSet) m.dispose();
-      for (const f of factionMatPool.values()) {
-        f.flag.dispose();
-        f.body.dispose();
-        f.helmet.dispose();
-      }
-      for (const tierSet of Object.values(sharedSkinMats)) {
-        tierSet.armorMat?.dispose();
-        tierSet.weaponMat?.dispose();
-        tierSet.shieldMat?.dispose();
-        tierSet.capeMat?.dispose();
-        tierSet.crestMat?.dispose();
-      }
-      disposeObjectTree(scene);
-      canvasRenderer.dispose();
-      hud.root.remove();
-      style.remove();
-      canvas.remove();
+  function dispose() {
+    disposed = true;
+    if (battleToastTimer) clearTimeout(battleToastTimer);
+    root.removeEventListener('pointerdown', unlockAudio);
+    window.removeEventListener('keydown', unlockAudio);
+    disposeTerritoryRegions(scene, territoryRegions);
+    routeVisual.geometry.dispose();
+    routeVisual.material.dispose();
+    groundBlendGeo.dispose();
+    tileGeo.dispose();
+    pickZoneGeo.dispose();
+    pickZoneMat.dispose();
+    edgeRingGeo.dispose();
+    guardRingGeo.dispose();
+    guardRingMat.dispose();
+    selectRingGeo.dispose();
+    contactShadow.geometry.dispose();
+    contactShadow.material.dispose();
+    contactShadow.texture.dispose();
+    groundBlendMaterial.map.dispose();
+    groundBlendMaterial.dispose();
+    fallbackTerrain.dispose();
+    particleTex.dispose();
+    for (const geo of Object.values(unitGeo)) geo.dispose();
+    for (const m of Object.values(sharedFortMats)) m.dispose();
+    for (const f of factionMatPool.values()) {
+      f.flag.dispose();
+      f.body.dispose();
+      f.helmet.dispose();
     }
-  };
+    for (const tierSet of Object.values(sharedSkinMats)) {
+      tierSet.armorMat?.dispose();
+      tierSet.weaponMat?.dispose();
+      tierSet.shieldMat?.dispose();
+      tierSet.capeMat?.dispose();
+      tierSet.crestMat?.dispose();
+    }
+    for (const puff of smokePool) puff.material.dispose();
+    for (const visual of cityVisuals.values()) {
+      visual.label.texture.dispose();
+      visual.label.sprite.material.dispose();
+      disposeObjectTree(visual.group, sharedFortMatSet);
+    }
+    for (const visual of workerVisuals.values()) {
+      if (visual.userData.label) {
+        visual.userData.label.texture.dispose();
+        visual.userData.label.sprite.material.dispose();
+      }
+      disposeObjectTree(visual, sharedFortMatSet);
+    }
+    for (const visual of marchVisuals.values()) {
+      if (visual.userData.label) {
+        visual.userData.label.texture.dispose();
+        visual.userData.label.sprite.material.dispose();
+      }
+      disposeObjectTree(visual, sharedFortMatSet);
+    }
+    for (const visual of scoutVisuals.values()) {
+      if (visual.userData.label) {
+        visual.userData.label.texture.dispose();
+        visual.userData.label.sprite.material.dispose();
+      }
+      disposeObjectTree(visual, sharedFortMatSet);
+    }
+    for (const visual of effectVisuals.values()) disposeObjectTree(visual.group, sharedFortMatSet);
+    for (const site of siteVisuals.values()) disposeObjectTree(site, sharedFortMatSet);
+    for (const material of Object.values(materials)) material.dispose();
+    for (const material of [oceanMaterial, beachMaterial, grassMaterial, lakeSand, lakeWater]) {
+      if (material.map) material.map.dispose();
+      material.dispose();
+    }
+    canvasRenderer.dispose();
+    canvas.remove();
+    hud.root.remove();
+    style.remove();
+  }
+
+  return { render, resize: updateFrustum, bindControls, focusHomeCity, dispose };
 }

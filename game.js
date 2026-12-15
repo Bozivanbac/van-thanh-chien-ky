@@ -760,9 +760,9 @@ async function run(mode) {
     }
   }
   buttons.upgrade?.addEventListener('click', runUpgradeAction);
-  buttons.wood?.addEventListener('click', handleWoodClick);
-  buttons.food?.addEventListener('click', handleHuntClick);
-  buttons.farm?.addEventListener('click', handleFarmClick);
+ // buttons.wood?.addEventListener('click', handleWoodClick);
+ // buttons.food?.addEventListener('click', handleHuntClick);
+ // buttons.farm?.addEventListener('click', handleFarmClick);
 
   function pickCityWithTouchAssist(clientX, clientY) {
     const directHit = renderer.pickCity(clientX, clientY);
@@ -1055,9 +1055,9 @@ async function run(mode) {
     buttons.modalEnterCity?.removeEventListener('click', handleEnterCity);
     buttons.cityBack?.removeEventListener('click', handleCityBack);
     buttons.upgrade?.removeEventListener('click', runUpgradeAction);
-    buttons.wood?.removeEventListener('click', handleWoodClick);
-    buttons.food?.removeEventListener('click', handleHuntClick);
-    buttons.farm?.removeEventListener('click', handleFarmClick);
+   // buttons.wood?.removeEventListener('click', handleWoodClick);
+   // buttons.food?.removeEventListener('click', handleHuntClick);
+   // buttons.farm?.removeEventListener('click', handleFarmClick);
     renderer.destroy();
   };
 }

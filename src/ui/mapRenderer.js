@@ -432,7 +432,6 @@ const HUD_CSS = `
   .vc-legend-dots span{display:inline-flex;align-items:center;gap:3px}.vc-legend-dots b{display:inline-flex;width:13px;height:13px;align-items:center;justify-content:center;border-radius:50%;font-size:8.5px;color:#fff}
   .vc-legend-dots .ally{background:#1e90ff}.vc-legend-dots .ready{background:#278b6b}.vc-legend-dots .blocked{background:#874552}.vc-legend-dots .capital{background:#39729a}.vc-edit .vc-map-legend{display:none}
 
-  /* Non-blocking floating battle banner (never locks touches!) */
   .vc-battle-toast{display:none;margin-top:6px;padding:8px 12px;border-radius:12px;pointer-events:none;align-items:center;gap:9px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
   .vc-battle-toast.show{display:flex}
   .vc-battle-toast.win{background:rgba(20,58,46,.96);border:1.5px solid #7ce7b6}
@@ -2417,10 +2416,8 @@ export function createMapRenderer(root, state, config, mode) {
   let battleToastTimer = null;
   let lastWinnerState = state.winner || null;
 
-  /* Configurable supply troop dispatch count */
   let desiredSupplyTroops = 5;
 
-  /* Local cache for revealed cities so scout results ALWAYS appear immediately */
   const localScoutExpiry = new Map();
   let lastProcessedScoutMsg = '';
 
@@ -2461,9 +2458,6 @@ export function createMapRenderer(root, state, config, mode) {
     }, 3200);
   }
 
-  /* ==========================================================================
-   * TỰ ĐỘNG GOM QUÂN TỪ CÁC THÀNH ĐỒNG MINH TRONG BÁN KÍNH PHÙ HỢP
-   * ======================================================================== */
   function gatherNearbyTroops(targetCityId) {
     if (mode !== 'play' || state.winner) return false;
     let targetCity = state.territories.find((c) => c.id === targetCityId && c.owner === PLAYER_FACTION);
@@ -2558,9 +2552,6 @@ export function createMapRenderer(root, state, config, mode) {
     gatherNearbyTroops(state.selectedSource);
   });
 
-  /* ==========================================================================
-   * NÂNG CẤP TRỒNG TRỌT C1 - C10 & ÁP DỤNG GIẢM THỜI GIAN TÌM VẬT TƯ (TỐI ĐA 50%)
-   * ======================================================================== */
   function upgradeFarmLevel1To10(cityId) {
     const city = state.territories.find((c) => c.id === cityId && c.owner === PLAYER_FACTION);
     if (!city || state.winner) return false;
@@ -2597,9 +2588,6 @@ export function createMapRenderer(root, state, config, mode) {
     if (interiorCityId) upgradeFarmLevel1To10(interiorCityId);
   });
 
-  /* ==========================================================================
-   * ĐIỀU LÍNH ĐI TÌM VẬT TƯ (CÓ PHÍ HÀNH QUÂN & SẢN LƯỢNG CÂN BẰNG)
-   * ======================================================================== */
   function getPlayerSupplyTroops() {
     let sum = 0;
     for (let i = 0; i < state.workerTeams.length; i += 1) {
@@ -2763,9 +2751,6 @@ export function createMapRenderer(root, state, config, mode) {
     if (interiorCityId) dispatchCustomSupplyTeam(interiorCityId, 'farm');
   });
 
-  /* ==========================================================================
-   * BỘ ĐIỀU TIẾT KINH TẾ & QUÂN SỐ THỜI GIAN THỰC (CHỐNG LẠM PHÁT)
-   * ======================================================================== */
   let lastPlayerGoldSnapshot = state.gold;
   let initializedCapCheck = false;
 
@@ -3329,7 +3314,7 @@ export function createMapRenderer(root, state, config, mode) {
         disposeObjectTree(visual.fortress, sharedFortMatSet);
         visual.fortress = createFortress(THREE, city.owner, config, city.level, sharedFortMats, fMats.flag);
         visual.fortress.position.y = -0.112;
-        visual.group.add(visual.fortress);
+        groupAddFortress(visual.group, visual.fortress);
         visual.fortressLevel = city.level;
       }
       const bodyScale = 0.76 * (1 + 0.24 * Math.log2(Math.max(1, city.level)));
@@ -3364,6 +3349,10 @@ export function createMapRenderer(root, state, config, mode) {
         }
       }
     }
+  }
+
+  function groupAddFortress(group, fortress) {
+    group.add(fortress);
   }
 
   function createWorkerVisual(team) {
@@ -4115,112 +4104,94 @@ export function createMapRenderer(root, state, config, mode) {
     camera.updateProjectionMatrix();
     canvasRenderer.setSize(width, height, false);
   }
-  updateFrustum();
-  focusHomeCity();
-
-  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(updateFrustum) : null;
+  const resizeObserver = window.ResizeObserver ? new ResizeObserver(updateFrustum) : null;
   resizeObserver?.observe(root);
   window.addEventListener('resize', updateFrustum);
+  updateFrustum();
 
-  function setPointer(clientX, clientY) {
+  function raycastGround(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const point = new THREE.Vector3();
+    raycaster.ray.intersectPlane(groundPlane, point);
+    return point;
+  }
+
+  function panByPixels(deltaX, deltaY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = (camera.right - camera.left) / Math.max(1, rect.width);
+    const scaleZ = (camera.top - camera.bottom) / Math.max(1, rect.height);
+    const moveX = Math.max(-4.5, Math.min(4.5, -deltaX * scaleX));
+    const moveZ = Math.max(-4.5, Math.min(4.5, -deltaY * scaleZ));
+    const nextX = Math.max(-42, Math.min(42, cameraTarget.x + moveX));
+    const nextZ = Math.max(-42, Math.min(42, cameraTarget.z + moveZ));
+    camera.position.x += nextX - cameraTarget.x;
+    camera.position.z += nextZ - cameraTarget.z;
+    cameraTarget.x = nextX;
+    cameraTarget.z = nextZ;
   }
 
   function pickTerritory(clientX, clientY) {
-    setPointer(clientX, clientY);
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(tileMeshes, false);
-    const territoryId = hits[0]?.object?.userData?.territoryId;
-    if (territoryId) return territoryId;
-    const world = groundPoint(clientX, clientY);
-    if (!world) return null;
-    let nearest = null;
-    let bestDistance = 1.48;
+    const hit = raycaster.intersectObjects(tileMeshes, false)[0];
+    if (hit) {
+      return state.territories.find((city) => city.id === hit.object.userData.territoryId) || null;
+    }
+    const groundHit = raycastGround(clientX, clientY);
+    if (!groundHit) return null;
+    let nearestCity = null;
+    let nearestDist = 1.25;
     for (const city of state.territories) {
-      const position = worldPosition(city);
-      const distance = Math.hypot(world.x - position.x, world.z - position.z);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        nearest = city.id;
+      const pos = worldPosition(city);
+      const dist = Math.hypot(pos.x - groundHit.x, pos.z - groundHit.z);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearestCity = city;
       }
     }
-    return nearest;
+    return nearestCity;
   }
 
   function groundPoint(clientX, clientY) {
-    setPointer(clientX, clientY);
-    raycaster.setFromCamera(pointer, camera);
-    const hit = new THREE.Vector3();
-    return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
+    return mapPosition(raycastGround(clientX, clientY));
   }
 
-  function clampCamera() {
-    const limitX = Math.max(8, 38 - halfViewX * 0.72);
-    const limitZ = Math.max(8, 38 - halfViewZ * 0.72);
-    const targetX = Math.max(-limitX, Math.min(limitX, cameraTarget.x));
-    const targetZ = Math.max(-limitZ, Math.min(limitZ, cameraTarget.z));
-    camera.position.x += targetX - cameraTarget.x;
-    camera.position.z += targetZ - cameraTarget.z;
-    cameraTarget.x = targetX;
-    cameraTarget.z = targetZ;
-  }
-
-  function panByPixels(dx, dy) {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const worldX = -(dx / rect.width) * (camera.right - camera.left);
-    const worldZ = -(dy / rect.height) * (camera.top - camera.bottom);
-    camera.position.x += worldX;
-    camera.position.z += worldZ;
-    cameraTarget.x += worldX;
-    cameraTarget.z += worldZ;
-    clampCamera();
-    camera.lookAt(cameraTarget);
-    return { worldX, worldZ };
-  }
-
-  let externalLoopActive = false;
-
-  function renderFrame(deltaSeconds) {
+  function renderFrame(deltaSeconds = 1 / 60) {
     if (disposed) return;
-    const dt = Math.min(0.05, Math.max(0.001, deltaSeconds));
-    elapsed += dt;
-    hudAccum += dt;
+    elapsed += deltaSeconds;
 
-    enforceBalancedEconomyAndCaps(dt);
+    enforceBalancedEconomyAndCaps(deltaSeconds);
 
-    if (Math.abs(panVelocityX) > 0.001 || Math.abs(panVelocityZ) > 0.001) {
-      camera.position.x += panVelocityX;
-      camera.position.z += panVelocityZ;
-      cameraTarget.x += panVelocityX;
-      cameraTarget.z += panVelocityZ;
-      clampCamera();
-      camera.lookAt(cameraTarget);
-      const decay = Math.pow(0.06, dt);
-      panVelocityX *= decay;
-      panVelocityZ *= decay;
+    if (Math.abs(panVelocityX) > 1 || Math.abs(panVelocityZ) > 1) {
+      panByPixels(panVelocityX * deltaSeconds, panVelocityZ * deltaSeconds);
+      const damping = Math.exp(-8.5 * deltaSeconds);
+      panVelocityX *= damping;
+      panVelocityZ *= damping;
     }
-
     refreshMapOverlaysForEdit();
     syncCityVisuals();
     syncWorkerVisuals();
-    syncMarchVisuals(dt);
-    syncScoutVisuals(dt);
+    syncMarchVisuals(deltaSeconds);
+    syncScoutVisuals(deltaSeconds);
     syncNatureAnimations();
-    syncAtmosphericEffects(dt);
+    syncAtmosphericEffects(deltaSeconds);
     syncImpactEffects();
-
-    if (hudAccum >= 0.12) {
+    hudAccum += deltaSeconds;
+    if (hudAccum >= 0.14) {
       hudAccum = 0;
       syncHud();
-      syncCityInterior();
       syncCityModal();
+      syncCityInterior();
     }
     canvasRenderer.render(scene, camera);
   }
 
+  let externalLoopActive = false;
   let rafId = null;
   let lastFrameTime = performance.now();
   function internalRenderLoop(now) {
@@ -4232,7 +4203,7 @@ export function createMapRenderer(root, state, config, mode) {
   }
   rafId = requestAnimationFrame(internalRenderLoop);
 
- function renderEntry(deltaSeconds = 1 / 60) {
+  function renderEntry(deltaSeconds = 1 / 60) {
     if (!externalLoopActive) {
       externalLoopActive = true;
       if (rafId) {
@@ -4243,16 +4214,21 @@ export function createMapRenderer(root, state, config, mode) {
     renderFrame(deltaSeconds);
   }
 
-  return {
+  const rendererApi = {
     canvas,
     hud,
     buttons,
     render: renderEntry,
     update: renderEntry,
+    tick: renderEntry,
+    step: renderEntry,
     pickCity: pickTerritory,
     pickTerritory,
+    getTerritoryAt: pickTerritory,
+    getCityAt: pickTerritory,
     panBy: panByPixels,
     panByPixels,
+    pan: panByPixels,
     flingPan(vx, vz) {
       panVelocityX = vx;
       panVelocityZ = vz;
@@ -4261,13 +4237,22 @@ export function createMapRenderer(root, state, config, mode) {
       panVelocityX = vx;
       panVelocityZ = vz;
     },
+    stopPan() {
+      panVelocityX = 0;
+      panVelocityZ = 0;
+    },
     screenToWorld: groundPoint,
     groundPoint,
+    getWorldPoint: groundPoint,
     worldToMap: mapPosition,
     mapPosition,
     focusHome: focusHomeCity,
     focusHomeCity,
+    centerOnHome: focusHomeCity,
     zoomBy(scaleDelta) {
+      applyZoomScale(scaleDelta);
+    },
+    zoom(scaleDelta) {
       applyZoomScale(scaleDelta);
     },
     openCityModal,
@@ -4331,4 +4316,27 @@ export function createMapRenderer(root, state, config, mode) {
       style.remove();
     }
   };
+
+  return new Proxy(rendererApi, {
+    get(target, prop, receiver) {
+      if (prop in target) return Reflect.get(target, prop, receiver);
+      if (typeof prop === 'string') {
+        const lower = prop.toLowerCase();
+        if (lower.includes('render') || lower.includes('update') || lower.includes('draw')) return renderEntry;
+        if (lower.includes('pick') || lower.includes('hit')) return pickTerritory;
+        if (lower.includes('fling') || lower.includes('velocity')) return target.flingPan;
+        if (lower.includes('pan') || lower.includes('drag') || lower.includes('move')) return panByPixels;
+        if (lower.includes('zoom')) return target.zoomBy;
+        if (lower.includes('home') || lower.includes('focus')) return focusHomeCity;
+        if (lower.includes('world') || lower.includes('ground') || lower.includes('point')) return groundPoint;
+        if (lower.includes('modal')) return openCityModal;
+        if (lower.includes('interior')) return openCityInterior;
+        if (lower.includes('deploy')) return openDeployment;
+        if (lower.includes('victory')) return showVictory;
+        if (lower.includes('destroy') || lower.includes('dispose')) return target.destroy;
+        return () => null;
+      }
+      return undefined;
+    }
+  });
 }

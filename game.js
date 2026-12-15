@@ -1,5 +1,5 @@
 /**
- * Vạn Thành Chiến Kỳ — Bản hoàn chỉnh đã đồng bộ nâng cấp nội thành, modal, do thám và điều khiển PC/Mobile.
+- Vạn Thành Chiến Kỳ — Bản hoàn chỉnh đã đồng bộ nâng cấp nội thành, modal, do thám và điều khiển PC/Mobile.
  */
 
 import {
@@ -86,6 +86,14 @@ function injectResponsiveStyles() {
       -webkit-user-select: none;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    #game-root canvas {
+      touch-action: none;
+    }
+
+    .vc-mini-ctrl.zoom {
+      display: none !important;
     }
 
     #vtc-toast {
@@ -301,6 +309,7 @@ async function run(mode) {
   const renderer = createMapRenderer(root, state, config, currentMode);
   const canvas = renderer.canvas;
   const buttons = renderer.buttons;
+  canvas.style.touchAction = 'none';
 
   let targetBanner = document.getElementById('vtc-target-banner');
   if (!targetBanner) {
@@ -348,6 +357,7 @@ async function run(mode) {
 
   const activePointers = new Map();
   let lastPinchDist = null;
+  let lastPinchMid = null;
   let draggingId = null;
   let activePointerId = null;
   let pendingCityId = null;
@@ -760,9 +770,9 @@ async function run(mode) {
     }
   }
   buttons.upgrade?.addEventListener('click', runUpgradeAction);
- // buttons.wood?.addEventListener('click', handleWoodClick);
- // buttons.food?.addEventListener('click', handleHuntClick);
- // buttons.farm?.addEventListener('click', handleFarmClick);
+  // buttons.wood?.addEventListener('click', handleWoodClick);
+  // buttons.food?.addEventListener('click', handleHuntClick);
+  // buttons.farm?.addEventListener('click', handleFarmClick);
 
   function pickCityWithTouchAssist(clientX, clientY) {
     const directHit = renderer.pickCity(clientX, clientY);
@@ -778,10 +788,14 @@ async function run(mode) {
     return null;
   }
 
-  function getPinchDistance() {
+  function getPinchMetrics() {
     const pts = Array.from(activePointers.values());
     if (pts.length < 2) return null;
-    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    return {
+      dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+      midX: (pts[0].x + pts[1].x) * 0.5,
+      midY: (pts[0].y + pts[1].y) * 0.5
+    };
   }
 
   function handlePointerDown(event) {
@@ -792,7 +806,9 @@ async function run(mode) {
     canvas.setPointerCapture?.(event.pointerId);
 
     if (activePointers.size === 2) {
-      lastPinchDist = getPinchDistance();
+      const metrics = getPinchMetrics();
+      lastPinchDist = metrics?.dist ?? null;
+      lastPinchMid = metrics ? { x: metrics.midX, y: metrics.midY } : null;
       isPanning = true;
       pointerMoved = true;
       pendingCityId = null;
@@ -820,13 +836,17 @@ async function run(mode) {
     }
 
     if (activePointers.size === 2) {
-      const currentDist = getPinchDistance();
-      if (currentDist && lastPinchDist && lastPinchDist > 10) {
-        const ratio = lastPinchDist / currentDist;
+      const metrics = getPinchMetrics();
+      if (metrics && lastPinchDist && lastPinchDist > 10 && metrics.dist > 10) {
+        const ratio = lastPinchDist / metrics.dist;
         renderer.zoomBy?.(ratio);
+        if (lastPinchMid) {
+          renderer.panBy(metrics.midX - lastPinchMid.x, metrics.midY - lastPinchMid.y);
+        }
         renderer.render();
       }
-      lastPinchDist = currentDist;
+      lastPinchDist = metrics?.dist ?? null;
+      lastPinchMid = metrics ? { x: metrics.midX, y: metrics.midY } : null;
       return;
     }
 
@@ -877,6 +897,7 @@ async function run(mode) {
 
     if (activePointers.size < 2) {
       lastPinchDist = null;
+      lastPinchMid = null;
     }
 
     if (event.pointerId !== activePointerId) {
@@ -918,12 +939,21 @@ async function run(mode) {
     renderer.render();
   }
 
+  function handleWheel(event) {
+    event.preventDefault();
+    if (!event.deltaY) return;
+    const factor = event.deltaY > 0 ? 1.12 : 0.89;
+    renderer.zoomBy?.(factor);
+    renderer.render();
+  }
+
   const handleViewportChange = () => {
     renderer.resize();
     renderer.render();
   };
 
   canvas.addEventListener('pointerdown', handlePointerDown);
+  canvas.addEventListener('wheel', handleWheel, { passive: false });
   window.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
@@ -1033,6 +1063,7 @@ async function run(mode) {
     resetBtn?.removeEventListener('click', handleResetGame);
     cancelTargetBtn?.removeEventListener('click', handleCancelTargetBanner);
     canvas.removeEventListener('pointerdown', handlePointerDown);
+    canvas.removeEventListener('wheel', handleWheel);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', handlePointerUp);
     window.removeEventListener('pointercancel', handlePointerUp);
@@ -1055,9 +1086,9 @@ async function run(mode) {
     buttons.modalEnterCity?.removeEventListener('click', handleEnterCity);
     buttons.cityBack?.removeEventListener('click', handleCityBack);
     buttons.upgrade?.removeEventListener('click', runUpgradeAction);
-   // buttons.wood?.removeEventListener('click', handleWoodClick);
-   // buttons.food?.removeEventListener('click', handleHuntClick);
-   // buttons.farm?.removeEventListener('click', handleFarmClick);
+    // buttons.wood?.removeEventListener('click', handleWoodClick);
+    // buttons.food?.removeEventListener('click', handleHuntClick);
+    // buttons.farm?.removeEventListener('click', handleFarmClick);
     renderer.destroy();
   };
 }

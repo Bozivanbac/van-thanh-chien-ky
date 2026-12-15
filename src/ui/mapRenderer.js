@@ -4609,5 +4609,12 @@ export function createMapRenderer(root, state, config, mode) {
     style.remove();
   }
 
-  return { render, resize: updateFrustum, bindControls, focusHomeCity, dispose };
-}
+return {
+    render,
+    resize: updateFrustum,
+    bindControls,
+    focusHomeCity,
+    dispose,
+    hud,
+    buttons
+  };

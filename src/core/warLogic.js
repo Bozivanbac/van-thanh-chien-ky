@@ -1,9 +1,9 @@
 /**
- * Pure strategy rules for Vạn Thành Chiến Kỳ.
- * An 81-city kingdom map, six rival lords, per-second recruitment, city guards
- * and resource haulers (capped at 100 supply troops for the player).
- * Friendly cities can be reinforced with one tap;
- * battles resolve when infantry, cavalry or knights arrive at a hostile fortress.
+- Pure strategy rules for Vạn Thành Chiến Kỳ.
+- An 81-city kingdom map, six rival lords, per-second recruitment, city guards
+- and resource haulers (capped at 100 supply troops for the player).
+- Friendly cities can be reinforced with one tap;
+- battles resolve when infantry, cavalry or knights arrive at a hostile fortress.
  */
 
 export const MAX_DT = 0.11;
@@ -339,8 +339,9 @@ export function getFactionCount(state, factionId) {
 
 export function getFactionTroopCount(state, factionId) {
   const stationed = state.territories.reduce((count, territory) => count + (territory.owner === factionId ? territory.units + (territory.guardUnits || 0) : 0), 0);
+  const marching = (state.marches || []).reduce((count, march) => count + (march.factionId === factionId ? march.troops : 0), 0);
   const workers = state.workerTeams.reduce((count, team) => count + ((team.factionId || PLAYER_FACTION) === factionId ? team.workers : 0), 0);
-  return stationed + workers;
+  return stationed + marching + workers;
 }
 
 export function getPlayerSupplyTroopCount(state) {
@@ -355,7 +356,6 @@ export function getPlayerTroopCount(state) {
   return getFactionTroopCount(state, PLAYER_FACTION);
 }
 
-/** VP follows the supplied level milestones, with a small lifetime troop-production bonus. */
 export function getFactionVP(state, factionId) {
   const cityPoints = state.territories.reduce(
     (points, city) => points + (city.owner === factionId ? getCityLevelVP(city.level) : 0),
@@ -388,7 +388,6 @@ export function getAvailableTargets(state, sourceId = state.selectedSource) {
   return [...hostileDestinations, ...friendlyDestinations];
 }
 
-/** Explicit source selection, separated from the one-tap reinforcement action. */
 export function selectSourceTerritory(state, territoryId) {
   if (state.winner) return { action: 'game-over', message: 'Cuộc chinh phạt đã kết thúc.' };
   const territory = getTerritory(state, territoryId);
@@ -454,7 +453,6 @@ export function getUpgradeWoodCost(level) {
   return Math.max(1, Math.floor(Number(level) || 1)) * WOOD_COST_PER_LEVEL;
 }
 
-/** Upgrade a player city by spending treasury gold and harvested wood. */
 export function upgradeCity(state, cityId = state.selectedSource) {
   if (state.winner) return { action: 'game-over', message: 'Cuộc chinh phạt đã kết thúc.' };
   const city = getTerritory(state, cityId);
@@ -517,6 +515,7 @@ export function assignCityGuard(state, territoryId, amount = 1) {
   if (!returned) return { action: 'no-guards', message: 'Đồn canh chưa có lính để thu về.' };
   city.guardUnits -= returned;
   city.units += returned;
+  city._reinforceCredit = (city._reinforceCredit || 0) + returned;
   const message = `${returned} lính tuần canh đã trở về ${city.name}.`;
   state.lastAction = { type: 'guard-recalled', territoryId: city.id, message };
   return { action: 'guard-recalled', message, returned, guardUnits: city.guardUnits };
@@ -540,7 +539,6 @@ function getCompatibleWorkerSiteTypes(type) {
   return type === 'wood' ? ['wood'] : ['food', 'farm'];
 }
 
-/** Keep a crew on its resource mission by routing it to another live patch. */
 function retargetWorkerTeam(state, team, fromSite) {
   const origin = fromSite || team.travelFrom || getTerritory(state, team.sourceId);
   if (!origin) return false;
@@ -567,7 +565,6 @@ function retargetWorkerTeam(state, team, fromSite) {
   return true;
 }
 
-/** Sends soldiers to collect supplies, capped at PLAYER_MAX_SUPPLY_TROOPS (100). */
 export function assignWorker(state, type) {
   if (state.winner) return { action: 'game-over', message: 'Cuộc chinh phạt đã kết thúc.' };
   if (type !== 'wood' && type !== 'food' && type !== 'farm') return { action: 'invalid', message: 'Lệnh lao động không hợp lệ.' };
@@ -655,12 +652,20 @@ function resolveMarchArrival(state, march) {
     return;
   }
 
-  if (target.owner === march.factionId) {
-    target.units += march.troops;
-    if (march.factionId === PLAYER_FACTION && state.lastAction?.marchId === march.id) {
-      state.lastAction = { type: 'reinforced', toId: target.id, message: `Viện binh đã tới ${target.name}.` };
-    } else if (march.factionId !== PLAYER_FACTION) {
-      state.lastBotAction = { factionId: march.factionId, targetId: target.id, type: 'reinforced', message: `Quân tiếp viện tới ${target.name}.` };
+  if (target.owner === march.factionId || march.isReinforcement) {
+    if (target.owner === march.factionId) {
+      target.units += march.troops;
+      target._reinforceCredit = (target._reinforceCredit || 0) + march.troops;
+      if (march.factionId === PLAYER_FACTION && (state.lastAction?.marchId === march.id || march.isReinforcement)) {
+        state.lastAction = {
+          type: 'reinforced',
+          toId: target.id,
+          territoryId: target.id,
+          message: `✅ +${march.troops} quân viện binh đã hội quân tại ${target.name}!`
+        };
+      } else if (march.factionId !== PLAYER_FACTION) {
+        state.lastBotAction = { factionId: march.factionId, targetId: target.id, type: 'reinforced', message: `Quân tiếp viện tới ${target.name}.` };
+      }
     }
     return;
   }
@@ -715,7 +720,6 @@ function chooseAutomaticAttackSource(state, target, preferredSource) {
   return candidates[0] || null;
 }
 
-/** Returns the same eligibility used by the attack command, for map markers too. */
 export function getAttackAvailability(state, target) {
   if (!target || state.winner) return { canAttack: false, reason: 'not-hostile' };
   if (isProtectedCapital(state, target)) return { canAttack: false, reason: 'protected-capital' };
@@ -814,7 +818,6 @@ export function interactTerritory(state, targetId) {
   };
 }
 
-/** Launch a player attack with the exact troop count selected in the deployment panel. */
 export function launchAttack(state, targetId, troopCount, sourceId = state.selectedSource) {
   if (state.winner) return { action: 'game-over', message: 'Cuộc chinh phạt đã kết thúc.' };
   const target = getTerritory(state, targetId);
@@ -1050,6 +1053,7 @@ function depositWorkerCargo(state, team) {
   if (home) {
     team.sourceId = home.id;
     home.units += team.workers;
+    home._reinforceCredit = (home._reinforceCredit || 0) + team.workers;
   }
   team.carried = 0;
   team.returnFrom = null;
@@ -1059,6 +1063,7 @@ function depositWorkerCargo(state, team) {
 
 function processWorkerTeams(state, dt) {
   for (const team of state.workerTeams) {
+    if (team.customBalanced) continue;
     if (team.status === 'returning') {
       const factionId = team.factionId || PLAYER_FACTION;
       const home = getTerritory(state, team.sourceId);

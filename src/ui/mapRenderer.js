@@ -2020,17 +2020,25 @@ function createHud(root, mode) {
   return hud;
 }
 
-export function createMapRenderer(arg1, arg2 = {}) {
-  const opts = arg1 && arg1.nodeType ? { root: arg1, ...arg2 } : (arg1 || {});
-  const root = opts.root || opts.container || opts.mount || opts.parent || opts.el || document.getElementById('app') || document.body;
-  const THREE = opts.THREE || window.THREE;
-  let state = opts.state;
-  const config = opts.config || {};
+export function createMapRenderer(arg1, arg2, arg3, arg4) {
+  const args = [arg1, arg2, arg3, arg4];
+  const isDom = (v) => v && typeof v === 'object' && (v.nodeType === 1 || typeof v.appendChild === 'function');
+  const isThree = (v) => v && typeof v === 'object' && (typeof v.WebGLRenderer === 'function' || typeof v.Scene === 'function');
+  const isState = (v) => v && typeof v === 'object' && Array.isArray(v.territories);
+
+  const opts = args.find((v) => v && typeof v === 'object' && !isDom(v) && !isThree(v) && !isState(v)) || {};
+  const root = args.find(isDom)
+    || opts.root || opts.container || opts.mount || opts.parent || opts.el || opts.element || opts.host
+    || document.getElementById('app') || document.body;
+  const THREE = args.find(isThree) || opts.THREE || opts.three || window.THREE;
+  let state = args.find(isState) || opts.state || opts.gameState || opts.world;
+  const config = opts.config || (arg4 && !isDom(arg4) && !isThree(arg4) && !isState(arg4) ? arg4 : {}) || {};
   const mode = opts.mode || 'play';
   const onSaveLayout = typeof opts.onSaveLayout === 'function' ? opts.onSaveLayout : null;
   const onAction = typeof opts.onAction === 'function' ? opts.onAction : null;
 
   if (!root || !THREE || !state) {
+    console.error('createMapRenderer debug args:', { arg1, arg2, arg3, arg4, hasWindowThree: Boolean(window.THREE) });
     throw new Error('createMapRenderer requires { root, THREE, state }.');
   }
 

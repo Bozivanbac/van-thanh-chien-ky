@@ -72,11 +72,6 @@ function getCityTroopRegenRate(city, hasFood = true) {
   return hasFood ? baseRate : baseRate * 0.4;
 }
 
-function getCityGoldIncomeRate(city) {
-  const lvl = Math.max(1, Math.floor(city?.level || 1));
-  return 1.2 + lvl * 0.45;
-}
-
 function getArmyUpkeepCost(totalTroops) {
   const excessTroops = Math.max(0, Math.floor(totalTroops) - 100);
   if (excessTroops <= 0) return { goldPerSec: 0, foodPerSec: 0 };
@@ -675,22 +670,6 @@ function ownerLabel(owner) {
   return `Lãnh chúa ${BOT_LABELS[owner] || 'Địch'}`;
 }
 
-function createSoftParticleTexture(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 24;
-  canvas.height = 24;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(12, 12, 1, 12, 12, 11);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  grad.addColorStop(0.5, 'rgba(255, 248, 224, 0.55)');
-  grad.addColorStop(1, 'rgba(255, 248, 224, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 24, 24);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function makeRoundedLabel(THREE, width = 192, height = 64) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -785,23 +764,6 @@ function paintLabel(label, title, detail, tint, markerType = null, isAlly = fals
   context.fillText(detail, detailX, 45, detailMaxW);
   drawActionMarker(context, markerType, canvas.width, canvas.height);
   label.texture.needsUpdate = true;
-}
-
-function createContactShadow(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 48;
-  canvas.height = 48;
-  const context = canvas.getContext('2d');
-  const gradient = context.createRadialGradient(24, 24, 2, 24, 24, 23);
-  gradient.addColorStop(0, 'rgba(14,22,12,0.68)');
-  gradient.addColorStop(0.55, 'rgba(24,36,18,0.34)');
-  gradient.addColorStop(1, 'rgba(24,36,18,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 48, 48);
-  const texture = new THREE.CanvasTexture(canvas);
-  const geometry = new THREE.CircleGeometry(1, 14);
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });
-  return { geometry, material, texture };
 }
 
 /* ============================================================================
@@ -951,7 +913,9 @@ function createFallbackTerrainTexture(THREE, territories) {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const bend = (((city.id.charCodeAt(5) * 17 + neighborId.charCodeAt(5) * 31) % 2 === 0) ? 1 : -1) * Math.min(16, dist * 0.16);
+      const cA = city.id.charCodeAt(5) || 1;
+      const cB = neighborId.charCodeAt(5) || 2;
+      const bend = (((cA * 17 + cB * 31) % 2 === 0) ? 1 : -1) * Math.min(16, dist * 0.16);
       const ctrlX = (from.x + to.x) * 0.5 + (-dy / dist) * bend;
       const ctrlY = (from.y + to.y) * 0.5 + (dx / dist) * bend;
 
@@ -1441,10 +1405,10 @@ function createLivingWorldProps(THREE, scene, territories) {
   const heatherGeo = new THREE.DodecahedronGeometry(0.18, 0);
   const rockGeo = new THREE.DodecahedronGeometry(0.24, 0);
 
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, treeTransforms.length);
-  const heatherInst = new THREE.InstancedMesh(heatherGeo, heatherMat, heatherTransforms.length);
-  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockTransforms.length);
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeTransforms.length));
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeTransforms.length));
+  const heatherInst = new THREE.InstancedMesh(heatherGeo, heatherMat, Math.max(1, heatherTransforms.length));
+  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, Math.max(1, rockTransforms.length));
 
   const dummy = new THREE.Object3D();
   treeTransforms.forEach((t, idx) => {
@@ -1748,8 +1712,7 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   if (toolType === 'spear') {
     const disk = new THREE.Mesh(g.shieldDisk, shieldMat);
     disk.position.set(-0.04, -0.12, 0.11);
-    disk.rotation.set(Math.PI /
-  disk.rotation.set(Math.PI / 2 - 0.15, -0.32, 0);
+    disk.rotation.set(Math.PI / 2 - 0.15, -0.32, 0);
     const shieldScale = skin.tier >= 3 ? 1.15 : skin.tier === 2 ? 1.02 : 0.85;
     disk.scale.set(shieldScale, 1, shieldScale);
     leftArmGroup.add(disk);
@@ -2059,7 +2022,7 @@ function createHud(root, mode) {
 
 export function createMapRenderer(arg1, arg2 = {}) {
   const opts = arg1 && arg1.nodeType ? { root: arg1, ...arg2 } : (arg1 || {});
-  const root = opts.root;
+  const root = opts.root || opts.container || opts.mount || opts.parent || opts.el || document.getElementById('app') || document.body;
   const THREE = opts.THREE || window.THREE;
   let state = opts.state;
   const config = opts.config || {};
@@ -2109,7 +2072,7 @@ export function createMapRenderer(arg1, arg2 = {}) {
   createIslandLayer(THREE, scene, { radiusX: 46.5, radiusZ: 46.2, y: -0.22, phase: 0.1, material: seaMat });
   createIslandLayer(THREE, scene, { radiusX: 43.2, radiusZ: 42.9, y: -0.18, phase: 0.2, material: shallowMat });
   createIslandLayer(THREE, scene, { radiusX: 41.3, radiusZ: 41.0, y: -0.15, phase: 0.26, material: sandMat });
-  const landMesh = createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.12, phase: 0.3, material: landMat });
+  createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.12, phase: 0.3, material: landMat });
 
   const lakeWaterMat = new THREE.MeshBasicMaterial({ color: '#2b6f8a' });
   createLake(THREE, scene, -13.5, -9.2, 2.3, 1.6, sandMat, lakeWaterMat);
@@ -2129,7 +2092,6 @@ export function createMapRenderer(arg1, arg2 = {}) {
   const sharedFortMats = createFortressSharedMaterials(THREE);
   const groundBlendMat = createFortressGroundBlend(THREE);
   const groundBlendGeo = new THREE.CircleGeometry(1.18, 20);
-  const contactShadow = createContactShadow(THREE);
   const unitGeo = createUnitGeometryCache(THREE);
 
   const unitMats = {
@@ -2651,7 +2613,6 @@ export function createMapRenderer(arg1, arg2 = {}) {
 
     const troopsBox = hud.querySelector('[data-ml-box="troops"]');
     const defBox = hud.querySelector('[data-ml-box="def"]');
-    const vpBox = hud.querySelector('[data-ml-box="vp"]');
 
     if (isAlly || scouted) {
       troopsBox.classList.remove('fog');
@@ -3147,6 +3108,26 @@ export function createMapRenderer(arg1, arg2 = {}) {
     if (interiorCityId) renderCityInterior();
   }
 
+  function setState(nextState) {
+    state = nextState;
+    closeCityModal();
+    closeCityInterior();
+    closeDeploymentModal();
+    scoutedTimers.clear();
+    lastActionRef = null;
+    lastBotActionRef = null;
+    winnerAnnounced = false;
+    hud.querySelector('[data-victory]').classList.remove('show');
+    for (const c of state.territories) {
+      c._prevUnits = c.units;
+    }
+    buildResourceSites();
+    buildCityVisuals();
+    disposeTerritoryRegions(scene, regionBundle);
+    regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
+    syncHud();
+  }
+
   function saveGameToStorage() {
     try {
       const payload = JSON.stringify(state);
@@ -3168,12 +3149,7 @@ export function createMapRenderer(arg1, arg2 = {}) {
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.territories)) return;
       Object.assign(state, parsed);
-      for (const c of state.territories) c._prevUnits = c.units;
-      buildResourceSites();
-      buildCityVisuals();
-      disposeTerritoryRegions(scene, regionBundle);
-      regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
-      syncHud();
+      setState(state);
       showToast('Đã tải trận đấu!', 'Khôi phục toàn bộ thành trì và đại quân thành công.', 'win', '📂');
       setBottomStatus('📂 Đã tải lại trận đấu đã lưu.');
     } catch (err) {
@@ -3539,7 +3515,16 @@ export function createMapRenderer(arg1, arg2 = {}) {
   - VÒNG LẶP CẬP NHẬT KHUNG HÌNH & RENDER 3D
   - ========================================================================== */
   let elapsedClock = 0;
-  function update(dt = 0.016) {
+  function update(argA = 0.016, argB = undefined) {
+    let dt = 0.016;
+    if (argA && typeof argA === 'object' && Array.isArray(argA.territories)) {
+      if (argA !== state) {
+        setState(argA);
+      }
+      dt = argB !== undefined ? argB : 0.016;
+    } else {
+      dt = argA;
+    }
     const safeDt = Math.min(0.11, Math.max(0, Number(dt) || 0.016));
     elapsedClock += safeDt;
 
@@ -3596,18 +3581,13 @@ export function createMapRenderer(arg1, arg2 = {}) {
   return {
     update,
     render: update,
+    sync: update,
     resize,
     destroy,
     dispose: destroy,
     getState: () => state,
-    setState: (nextState) => {
-      state = nextState;
-      buildResourceSites();
-      buildCityVisuals();
-      disposeTerritoryRegions(scene, regionBundle);
-      regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
-      syncHud();
-    }
+    setState,
+    reset: setState
   };
 }
 

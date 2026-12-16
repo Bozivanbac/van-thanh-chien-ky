@@ -29,8 +29,6 @@ import {
   getDefenseBonus,
   getAttackMultiplier,
   isProtectedCapital,
-  isMainCity,
-  computeMarchDuration,
   getAttackAvailability,
   getUpgradeCost,
   getUpgradeWoodCost,
@@ -162,7 +160,7 @@ function createHud(root, mode) {
       </div>
       <div class="vc-map-legend">
         <span class="vc-regen-pill" data-field="regenInfo">⚔️ Hồi quân: +2.0 lính/s</span>
-        <div class="vc-legend-dots"><span><b class="ally">▲</b> Ta</span><span><b class="ready">⚔</b> Đánh</span><span><b class="capital">👑</b> MAIN</span></div>
+        <div class="vc-legend-dots"><span><b class="ally">▲</b> Ta</span><span><b class="ready">⚔</b> Đánh</span><span><b class="blocked">🔒</b> Khóa</span><span><b class="capital">🛡</b> Thủ đô</span></div>
       </div>
       <div class="vc-attack-banner" data-field="attackModeBanner">
         <span data-field="attackModeText">⚔️ CHẾ ĐỘ TẤN CÔNG: Chạm vào thành địch để xuất quân!</span>
@@ -178,14 +176,20 @@ function createHud(root, mode) {
     </div>
 
     <div class="vc-card vc-bottom">
-      <button class="vc-capital-action" type="button" data-action="abandon-capital">👑 BỎ BẢO HỘ THÀNH MAIN</button>
+      <button class="vc-capital-action" type="button" data-action="abandon-capital">🛡 BỎ BẢO HỘ THÀNH CHÍNH</button>
       <div class="vc-bottom-row">
         <div class="vc-bottom-info">
           <div class="vc-cityname" data-field="city">CHỌN THÀNH</div>
-          <div class="vc-citystats" data-field="cityStats">Chạm vào thành để xem thông tin & xuất quân</div>
-          <div class="vc-status" data-field="status">Chạm thành để mở bảng lệnh · kéo từ thành ta để đánh nhanh.</div>
+          <div class="vc-citystats" data-field="cityStats">Chạm vào thành trên bản đồ</div>
+          <div class="vc-status" data-field="status">Kéo từ thành của ta sang thành bất kỳ (kiểu Million Lords) hoặc bấm ⚔️ TẤN CÔNG.</div>
         </div>
         <div class="vc-bottom-btns">
+          <button class="vc-enter-main-btn attack" type="button" data-action="attack-mode-bottom">
+            <span>⚔️</span><span>TẤN CÔNG</span>
+          </button>
+          <button class="vc-enter-main-btn gather" type="button" data-action="gather-troops-bottom">
+            <span>🧲</span><span>GOM QUÂN</span>
+          </button>
           <button class="vc-enter-main-btn" type="button" data-action="enter-city">
             <span>🏰</span><span>VÀO THÀNH</span>
           </button>
@@ -464,11 +468,13 @@ function createHud(root, mode) {
       zoomIn: hud.querySelector('[data-action="zoom-in"]'),
       zoomOut: hud.querySelector('[data-action="zoom-out"]'),
       cancelAttackMode: hud.querySelector('[data-action="cancel-attack-mode"]'),
+      attackModeBottom: hud.querySelector('[data-action="attack-mode-bottom"]'),
       closeCityModal: hud.querySelector('[data-action="close-city-modal"]'),
       modalEnterCity: hud.querySelector('[data-action="modal-enter-city"]'),
       attackMode: hud.querySelector('[data-action="attack-mode"]'),
       scoutCity: hud.querySelector('[data-action="scout-city"]'),
       gatherTroops: hud.querySelector('[data-action="gather-troops"]'),
+      gatherTroopsBottom: hud.querySelector('[data-action="gather-troops-bottom"]'),
       mapGuardOut: hud.querySelector('[data-action="map-guard-out"]'),
       mapGuardIn: hud.querySelector('[data-action="map-guard-in"]'),
       enterCity: hud.querySelector('[data-action="enter-city"]'),
@@ -514,25 +520,6 @@ export function createMapRenderer(root, state, config, mode) {
   if (!Array.isArray(state.marches)) state.marches = [];
   if (!Array.isArray(state.effects)) state.effects = [];
   if (!Array.isArray(state.resourceSites)) state.resourceSites = [];
-
-  // Designate exactly 1 MAIN city for every faction (player + each bot lord)
-  if (!state.mainCities) state.mainCities = {};
-  for (const factionId of [PLAYER_FACTION, ...BOT_FACTIONS]) {
-    const owned = state.territories.filter((c) => c.owner === factionId);
-    if (owned.length === 0) continue;
-    const existingMain = owned.find((c) => c.id === state.mainCities[factionId] || c.isCapital || c.isMain);
-    const chosenMain = existingMain
-      || (factionId === PLAYER_FACTION ? owned.find((c) => c.id === STARTING_CITY_IDS.player) : null)
-      || [...owned].sort((a, b) => (b.level || 1) - (a.level || 1))[0];
-    if (chosenMain) {
-      state.mainCities[factionId] = chosenMain.id;
-      chosenMain.isMain = true;
-      if (factionId === PLAYER_FACTION) chosenMain.isCapital = true;
-    }
-  }
-  for (const city of state.territories) {
-    city._prevOwner = city.owner;
-  }
 
   const style = addStyle(root);
   const soundEngine = createBattleSoundEngine();
@@ -1121,6 +1108,9 @@ export function createMapRenderer(root, state, config, mode) {
   buttons.gatherTroops?.addEventListener('click', () => {
     gatherNearbyTroops(modalCityId || state.selectedSource);
   });
+  buttons.gatherTroopsBottom?.addEventListener('click', () => {
+    gatherNearbyTroops(state.selectedSource);
+  });
 
   function upgradeFarmLevel1To10(cityId) {
     const city = state.territories.find((c) => c.id === cityId && c.owner === PLAYER_FACTION);
@@ -1352,44 +1342,6 @@ export function createMapRenderer(root, state, config, mode) {
       lastPlayerGoldSnapshot = state.gold;
     }
 
-    // Detect any city captured by engine/AI marches and reduce its level by 1 (min level 1)
-    for (const city of state.territories) {
-      if (city._prevOwner && city._prevOwner !== city.owner && city.owner !== 'neutral') {
-        const oldLevel = Math.max(1, Math.floor(city.level || 1));
-        city.level = Math.max(1, oldLevel - 1);
-        city.isMain = false;
-        city.isCapital = false;
-        city.units = Math.min(getCityTroopCap(city), city.units);
-        city._prevUnits = city.units;
-        if (city.owner === PLAYER_FACTION) {
-          state.lastAction = {
-            territoryId: city.id,
-            message: `🏆 Đã chiếm ${city.name}! Thành giảm 1 cấp (còn Cấp ${city.level}).`
-          };
-        }
-        lastHudKey = '';
-        lastModalKey = '';
-      }
-      city._prevOwner = city.owner;
-    }
-
-    // Ensure all active marches use balanced travel times so defenders have time to react
-    for (const march of state.marches) {
-      if (!march._balancedTime) {
-        const src = state.territories.find((c) => c.id === march.sourceId);
-        const tgt = state.territories.find((c) => c.id === march.targetId);
-        if (src && tgt) {
-          const fairDuration = computeMarchDuration(src, tgt);
-          if ((march.duration || 0) < fairDuration) {
-            const ratio = march.duration > 0 ? (march.elapsed || 0) / march.duration : 0;
-            march.duration = fairDuration;
-            march.elapsed = ratio * fairDuration;
-          }
-        }
-        march._balancedTime = true;
-      }
-    }
-
     const playerHasFood = state.food > 0;
     for (const city of state.territories) {
       if (!city.owner || city.owner === 'neutral') continue;
@@ -1560,10 +1512,10 @@ export function createMapRenderer(root, state, config, mode) {
     }
 
     const isReinforce = tgt.owner === PLAYER_FACTION;
-    const travelTime = computeMarchDuration(src, tgt);
     if (isReinforce) {
       src.units -= troops;
       src._prevUnits = src.units;
+      const dist = Math.hypot((tgt.x || 0) - (src.x || 0), (tgt.y || 0) - (src.y || 0));
       state.marches.push({
         id: `reinforce_${Date.now()}_${src.id}_${Math.floor(Math.random() * 1000)}`,
         factionId: PLAYER_FACTION,
@@ -1572,14 +1524,13 @@ export function createMapRenderer(root, state, config, mode) {
         troops,
         unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
         elapsed: 0,
-        duration: travelTime,
-        _balancedTime: true,
+        duration: Math.max(2.0, Math.min(6.5, dist / 65)),
         isReinforcement: true
       });
       soundEngine.playMarchHorn();
       state.lastAction = {
         territoryId: tgt.id,
-        message: `🛡️ ${src.name} điều ${troops} quân tiếp viện sang ${tgt.name} (${travelTime}s)!`
+        message: `🛡️ ${src.name} điều ${troops} quân tiếp viện sang ${tgt.name}!`
       };
       lastHudKey = '';
       syncHud();
@@ -1591,6 +1542,7 @@ export function createMapRenderer(root, state, config, mode) {
     if (!confirmed) {
       src.units -= troops;
       src._prevUnits = src.units;
+      const dist = Math.hypot((tgt.x || 0) - (src.x || 0), (tgt.y || 0) - (src.y || 0));
       state.marches.push({
         id: `march_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         factionId: PLAYER_FACTION,
@@ -1599,14 +1551,13 @@ export function createMapRenderer(root, state, config, mode) {
         troops,
         unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
         elapsed: 0,
-        duration: travelTime,
-        _balancedTime: true,
+        duration: Math.max(2.0, Math.min(6.5, dist / 65)),
         isFallbackAttack: true
       });
       soundEngine.playMarchHorn();
       state.lastAction = {
         territoryId: tgt.id,
-        message: `⚔️ ${src.name} xuất ${troops} quân đánh ${tgt.name} (tới nơi sau ${travelTime}s)!`
+        message: `⚔️ ${src.name} xuất ${troops} quân tiến đánh ${tgt.name}!`
       };
       lastHudKey = '';
       syncHud();
@@ -1627,15 +1578,11 @@ export function createMapRenderer(root, state, config, mode) {
 
     if (attackPower > defensePower) {
       const survivors = Math.max(1, Math.round((attackPower - defensePower) / atkMult));
-      const oldLevel = Math.max(1, Math.floor(target.level || 1));
       target.owner = march.factionId || PLAYER_FACTION;
-      target._prevOwner = target.owner;
-      target.level = Math.max(1, oldLevel - 1);
       target.units = Math.min(getCityTroopCap(target), survivors);
       target._prevUnits = target.units;
       target.guardUnits = 0;
       target.isCapital = false;
-      target.isMain = false;
       state.selectedSource = target.id;
       state.effects.push({
         kind: 'capture',
@@ -1646,7 +1593,7 @@ export function createMapRenderer(root, state, config, mode) {
       });
       state.lastAction = {
         territoryId: target.id,
-        message: `🏆 Đã chiếm ${target.name} (giảm còn Cấp ${target.level}, dư ${target.units} quân)!`
+        message: `🏆 Đã đánh chiếm thành công ${target.name} (còn ${target.units} quân)!`
       };
       const enemiesLeft = state.territories.filter((c) => c.owner !== PLAYER_FACTION && c.owner !== 'neutral').length;
       const nonPlayerLeft = state.territories.filter((c) => c.owner !== PLAYER_FACTION).length;
@@ -1753,14 +1700,14 @@ export function createMapRenderer(root, state, config, mode) {
     lastModalKey = key;
 
     const tint = ownerColor(city.owner, config);
-    const mainFlag = isMainCity(state, city);
     hud.fields.modalOwnerBadge.style.background = tint;
     hud.fields.modalOwnerBadge.style.color = '#ffffff';
-    setText(hud.fields.modalOwnerBadge, `${ownerLabel(city.owner)}${mainFlag ? ' · 👑 MAIN' : ''}`);
+    setText(hud.fields.modalOwnerBadge, ownerLabel(city.owner));
     setText(hud.fields.modalCityName, city.name);
 
     setText(hud.fields.modalLevel, `Cấp ${city.level}`);
-    setText(hud.fields.modalCapNote, capital ? '👑 Thành MAIN (Bảo hộ)' : mainFlag ? '👑 Thành MAIN' : `Kho vàng: +${cityGoldCap}`);
+    setText(hud.fields.modalCapNote, capital ? '🛡️ Thủ đô bảo hộ' : `Kho vàng: +${cityGoldCap}`);
+
     hud.fields.modalUnitsBox.classList.toggle('fog', !revealed);
     hud.fields.modalDefBox.classList.toggle('fog', !revealed);
 
@@ -1827,7 +1774,7 @@ export function createMapRenderer(root, state, config, mode) {
       setText(
         hud.fields.modalAttackHint,
         capital
-          ? 'Thành MAIN được bảo hộ'
+          ? 'Đang được bảo hộ'
           : canAttackTarget
             ? `Đánh từ ${activeAttacker.name} (${Math.floor(activeAttacker.units)} quân)`
             : `${activeAttacker?.name || 'Thành đang chọn'} cần >1 quân`
@@ -1858,26 +1805,25 @@ export function createMapRenderer(root, state, config, mode) {
   function openDeployment(order) {
     closeCityModal();
     activeDeployment = order;
-    const source = state.territories.find((city) => city.id === order.sourceId);
     const target = state.territories.find((city) => city.id === order.targetId);
     const isReinforce = Boolean(order.isReinforce || target?.owner === PLAYER_FACTION);
     const revealed = isReinforce || isCityIntelVisible(target);
-    const travelSec = computeMarchDuration(source, target);
     if (hud.fields.deployKicker) {
       hud.fields.deployKicker.textContent = isReinforce ? 'LỆNH ĐIỀU QUÂN TIẾP VIỆN' : 'LỆNH XUẤT CHINH ĐỘC LẬP';
     }
     hud.fields.deployTitle.textContent = order.targetName;
+    const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
     hud.fields.deployMeta.textContent = isReinforce
-      ? `Từ ${order.sourceName} (${Math.floor(source?.units || 0)} quân) → ${order.targetName} · ⏱️ ${travelSec}s`
+      ? `Chuyển quân từ ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  ${order.targetName} (${Math.floor(target?.units || 0)}/${getCityTroopCap(target)})`
       : revealed
-        ? `Xuất từ ${order.sourceName} (${Math.floor(source?.units || 0)} quân) → Địch thủ ${order.targetDefense} · ⏱️ ${travelSec}s`
-        : `Xuất từ ${order.sourceName} (${Math.floor(source?.units || 0)} quân) → Địch chưa rõ (DEF ???) · ⏱️ ${travelSec}s`;
+        ? `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch thủ ${order.targetDefense}`
+        : `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch chưa do thám (DEF ???)`;
     hud.fields.deployAdvice.textContent = isReinforce
       ? `Sức chứa còn trống tại ${order.targetName}: ${order.targetDefense} lính.`
       : !revealed
-        ? `Thời gian hành quân ${travelSec}s (địch có thể điều quân thủ). Chiếm thành sẽ giảm -1 Cấp.`
+        ? 'Chưa rõ quân số địch! Có thể cử trinh sát soi trước hoặc điều lượng quân an toàn.'
         : order.canCaptureWithMax
-          ? `Tối thiểu ${order.minCaptureTroops} quân để chiếm (chiếm xong giảm -1 Cấp).`
+          ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
           : `Chưa đủ quân để chiếm ngay · tối đa có thể điều ${order.maxTroops} quân.`;
     buttons.troopSlider.min = '1';
     buttons.troopSlider.max = String(order.maxTroops);
@@ -2036,7 +1982,7 @@ export function createMapRenderer(root, state, config, mode) {
         visual.label.sprite.position.y = Math.max(1.92 + Math.max(0, bodyScale - 0.76) * 1.75, labelClearance);
         const canAttackMarker = !isAlly && getAttackAvailability(state, city, activeAttacker?.id).canAttack;
         const actionMarker = mode !== 'play' ? null
-          : isMainCity(state, city) ? 'capital'
+          : isProtectedCapital(state, city) ? 'capital'
             : isAlly ? 'ally'
               : (canAttackMarker ? 'attackable' : 'blocked');
         const cap = getCityTroopCap(city);
@@ -2624,9 +2570,10 @@ export function createMapRenderer(root, state, config, mode) {
       const attacker = state.territories.find((c) => c.id === state.pendingSourceId);
       setText(
         hud.fields.attackModeText,
-        `⚔️ CHỈ THÀNH ${attacker?.name?.toUpperCase() || 'ĐANG CHỌN'} (${Math.floor(attacker?.units || 0)} quân) XUẤT CHINH: Chạm thành địch bất kỳ (trừ MAIN) để đánh!`
+        `⚔️ CHỈ THÀNH ${attacker?.name?.toUpperCase() || 'ĐANG CHỌN'} (${Math.floor(attacker?.units || 0)} quân) XUẤT CHINH: Chạm thành địch bất kỳ để đánh!`
       );
     }
+    buttons.attackModeBottom?.classList.toggle('active', inAttackMode);
 
     if (hud.scoreboard.classList.contains('show')) {
       const ranking = [PLAYER_FACTION, ...BOT_FACTIONS]
@@ -2642,6 +2589,8 @@ export function createMapRenderer(root, state, config, mode) {
     const hasAnyOwnedCity = ownedCities > 0;
     const isOwned = mode === 'play' && hasAnyOwnedCity && !state.winner;
     buttons.enterCity.disabled = !isOwned;
+    buttons.gatherTroopsBottom.disabled = !isOwned || ownedCities <= 1;
+    buttons.attackModeBottom.disabled = mode !== 'play' || !activeCity || Math.floor(activeCity.units) <= 1 || Boolean(state.winner);
 
     if (mode === 'edit') {
       setText(hud.fields.city, 'CHỈNH SỬA BẢN ĐỒ 3D');
@@ -2650,15 +2599,14 @@ export function createMapRenderer(root, state, config, mode) {
       return;
     }
 
-    const capitalSelected = mode === 'play' && state.capitalProtected && isMainCity(state, source) && source?.owner === PLAYER_FACTION;
+    const capitalSelected = mode === 'play' && state.capitalProtected && source?.id === STARTING_CITY_IDS.player;
     buttons.abandonCapital.classList.toggle('visible', capitalSelected);
 
     if (source) {
       const defPct = Math.round(getDefenseBonus(source.level) * 100);
       const sCap = getCityTroopCap(source);
       const sRegen = getCityTroopRegenRate(source, state.food > 0).toFixed(1);
-      const mainTag = isMainCity(state, source) ? ' · 👑 MAIN' : '';
-      setText(hud.fields.city, `${source.name} · Cấp ${source.level}${mainTag}`);
+      setText(hud.fields.city, `${source.name} · Cấp ${source.level}`);
       setText(hud.fields.cityStats, `${Math.floor(source.units)}/${sCap} lính (+${sRegen}/s) · DEF +${defPct}%`);
     } else {
       setText(hud.fields.city, 'CHỌN THÀNH');
@@ -2666,8 +2614,8 @@ export function createMapRenderer(root, state, config, mode) {
     }
     const rawMsg = state.lastAction?.message || '';
     const cleanedMsg = rawMsg.includes('đồng minh kề bên')
-      ? 'Chạm thành để xem thông tin & xuất quân · hoặc kéo từ thành ta sang thành bất kỳ.'
-      : (rawMsg || 'Chạm thành để xem thông tin & xuất quân · hoặc kéo từ thành ta sang thành bất kỳ.');
+      ? 'Kéo mũi tên từ thành của ta sang thành bất kỳ (Million Lords) hoặc bấm ⚔️ TẤN CÔNG!'
+      : (rawMsg || 'Kéo mũi tên từ thành của ta sang thành bất kỳ (Million Lords) hoặc bấm ⚔️ TẤN CÔNG!');
     setText(hud.fields.status, cleanedMsg);
   }
 
@@ -2966,6 +2914,45 @@ export function createMapRenderer(root, state, config, mode) {
     buttons.restartConfirm?.addEventListener('click', performRestart);
     buttons.restartGame?.addEventListener('click', performRestart);
 
+    const enterAttackModeFromBottom = () => {
+      if (mode !== 'play' || state.winner) return;
+      if (state.pendingSourceId) {
+        state.pendingSourceId = null;
+        state.lastAction = { message: 'Đã thoát chế độ tấn công.' };
+        lastHudKey = '';
+        syncHud();
+        return;
+      }
+
+      const attacker = getSelectedPlayerCity();
+      if (!attacker) {
+        state.lastAction = { message: 'Hãy chọn một thành của ta trước khi xuất chinh!' };
+        lastHudKey = '';
+        syncHud();
+        return;
+      }
+
+      if (Math.floor(attacker.units) <= 1) {
+        state.lastAction = {
+          territoryId: attacker.id,
+          message: `⚠️ ${attacker.name} chỉ có ${Math.floor(attacker.units)} quân — cần tối thiểu 2 quân để xuất chinh!`
+        };
+        lastHudKey = '';
+        syncHud();
+        return;
+      }
+
+      state.selectedSource = attacker.id;
+      state.pendingSourceId = attacker.id;
+      state.lastAction = {
+        territoryId: attacker.id,
+        message: `⚔️ Chỉ thành ${attacker.name} (${Math.floor(attacker.units)} quân) xuất chinh — Chạm thành địch bất kỳ để đánh!`
+      };
+      lastHudKey = '';
+      syncHud();
+    };
+
+    buttons.attackModeBottom?.addEventListener('click', enterAttackModeFromBottom);
     buttons.cancelAttackMode?.addEventListener('click', () => {
       state.pendingSourceId = null;
       state.lastAction = { message: 'Đã hủy lệnh xuất chinh.' };
@@ -3012,7 +2999,7 @@ export function createMapRenderer(root, state, config, mode) {
         state.lastAction = {
           territoryId,
           message: isProtectedCapital(state, clickedCity)
-            ? `👑 ${clickedCity?.name} là thành MAIN (được bảo hộ khi còn thành phụ)!`
+            ? `🛡️ ${clickedCity?.name} đang được bảo hộ thủ đô!`
             : `⚠️ ${lockedCity?.name || 'Thành đang chọn'} không đủ quân (>1 lính) để tấn công ${clickedCity?.name}!`
         };
         lastHudKey = '';
@@ -3136,7 +3123,7 @@ export function createMapRenderer(root, state, config, mode) {
               state.lastAction = {
                 territoryId: dropTargetId,
                 message: isProtectedCapital(state, tgtCity)
-                  ? `👑 ${tgtCity?.name} là thành MAIN (được bảo hộ khi còn thành phụ)!`
+                  ? `🛡️ ${tgtCity?.name} đang được bảo hộ thủ đô!`
                   : `⚠️ ${srcCity?.name || 'Thành xuất quân'} cần tối thiểu 2 quân để điều binh!`
               };
               lastHudKey = '';

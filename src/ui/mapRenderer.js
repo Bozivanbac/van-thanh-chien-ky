@@ -181,7 +181,7 @@ function createHud(root, mode) {
         <div class="vc-bottom-info">
           <div class="vc-cityname" data-field="city">CHỌN THÀNH</div>
           <div class="vc-citystats" data-field="cityStats">Chạm vào thành trên bản đồ</div>
-          <div class="vc-status" data-field="status">Chọn thành của ta rồi bấm ⚔️ TẤN CÔNG để đánh bất kỳ thành địch nào.</div>
+          <div class="vc-status" data-field="status">Kéo từ thành của ta sang thành bất kỳ (kiểu Million Lords) hoặc bấm ⚔️ TẤN CÔNG.</div>
         </div>
         <div class="vc-bottom-btns">
           <button class="vc-enter-main-btn attack" type="button" data-action="attack-mode-bottom">
@@ -409,7 +409,7 @@ function createHud(root, mode) {
 
     <div class="vc-scoreboard"><div class="vc-scorecard"><div class="vc-scorehead"><span>BẢNG XẾP HẠNG VP</span><button class="vc-scoreclose" type="button" data-action="close-scoreboard">ĐÓNG</button></div><div data-field="rankings"></div></div></div>
     <div class="vc-deployment"><div class="vc-deploy-card" role="dialog" aria-modal="true" aria-labelledby="vc-deploy-title">
-      <div class="vc-deploy-head"><div><div class="vc-deploy-kicker">LỆNH XUẤT CHINH ĐỘC LẬP</div><h2 class="vc-deploy-title" id="vc-deploy-title" data-field="deployTitle">CHỌN MỤC TIÊU</h2></div><button class="vc-deploy-close" type="button" data-action="deploy-close" aria-label="Đóng">×</button></div>
+      <div class="vc-deploy-head"><div><div class="vc-deploy-kicker" data-field="deployKicker">LỆNH XUẤT CHINH ĐỘC LẬP</div><h2 class="vc-deploy-title" id="vc-deploy-title" data-field="deployTitle">CHỌN MỤC TIÊU</h2></div><button class="vc-deploy-close" type="button" data-action="deploy-close" aria-label="Đóng">×</button></div>
       <div class="vc-deploy-meta" data-field="deployMeta"></div>
       <div class="vc-deploy-count-row"><button class="vc-deploy-adjust" type="button" data-action="troop-minus" aria-label="Giảm quân">−</button><div><strong class="vc-deploy-count" data-field="deployCount">1</strong><span class="vc-deploy-count-label">QUÂN SẼ ĐI</span></div><button class="vc-deploy-adjust" type="button" data-action="troop-plus" aria-label="Tăng quân">+</button></div>
       <input class="vc-deploy-slider" type="range" min="1" max="1" step="1" value="1" data-action="troop-slider" aria-label="Chọn số quân điều động">
@@ -456,7 +456,7 @@ function createHud(root, mode) {
       barracksIcon: field('barracksIcon'), barracksLevel: field('barracksLevel'), barracksBonusBadge: field('barracksBonusBadge'), barracksEffect: field('barracksEffect'),
       farmLevel: field('farmLevel'), farmBonusBadge: field('farmBonusBadge'), farmEffect: field('farmEffect'),
       pastureLevel: field('pastureLevel'), pastureBonusBadge: field('pastureBonusBadge'), pastureEffect: field('pastureEffect'),
-      deployTitle: field('deployTitle'), deployMeta: field('deployMeta'), deployCount: field('deployCount'),
+      deployKicker: field('deployKicker'), deployTitle: field('deployTitle'), deployMeta: field('deployMeta'), deployCount: field('deployCount'),
       deployMax: field('deployMax'), deployStrength: field('deployStrength'), deployStrengthPanel: hud.querySelector('.vc-deploy-strength'), deployAdvice: field('deployAdvice')
     },
     buttons: {
@@ -637,6 +637,59 @@ export function createMapRenderer(root, state, config, mode) {
 
   // Add realistic RTS mountain outcrops and decorative woodland groves
   const mapScenery = createMapScenery(THREE, scene, state.territories, state.resourceSites);
+
+  // Million Lords style tactical drag-arrow & target ring overlay
+  const dragArrowGroup = new THREE.Group();
+  dragArrowGroup.visible = false;
+  const dragLineMat = new THREE.LineBasicMaterial({ color: '#ff5252', transparent: true, opacity: 0.95 });
+  const dragLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.25, 0), new THREE.Vector3(0, 0.25, 1)]);
+  const dragLine = new THREE.Line(dragLineGeo, dragLineMat);
+  const dragHeadGeo = new THREE.ConeGeometry(0.32, 0.72, 12);
+  dragHeadGeo.rotateX(Math.PI / 2);
+  const dragHeadMat = new THREE.MeshBasicMaterial({ color: '#ff5252', transparent: true, opacity: 0.95 });
+  const dragHead = new THREE.Mesh(dragHeadGeo, dragHeadMat);
+  const dragTargetRingGeo = new THREE.RingGeometry(0.95, 1.22, 28);
+  dragTargetRingGeo.rotateX(-Math.PI / 2);
+  const dragTargetRing = new THREE.Mesh(dragTargetRingGeo, dragHeadMat);
+  dragTargetRing.visible = false;
+  dragArrowGroup.add(dragLine, dragHead, dragTargetRing);
+  scene.add(dragArrowGroup);
+
+  function updateDragArrow(sourceCity, targetWorldPos, hoveredCity) {
+    if (!sourceCity || !targetWorldPos) {
+      dragArrowGroup.visible = false;
+      return;
+    }
+    const from = worldPosition(sourceCity);
+    const to = hoveredCity && hoveredCity.id !== sourceCity.id ? worldPosition(hoveredCity) : targetWorldPos;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.35) {
+      dragArrowGroup.visible = false;
+      return;
+    }
+    const isReinforce = hoveredCity && hoveredCity.owner === PLAYER_FACTION;
+    const arrowColor = isReinforce ? '#2ecc71' : '#ff4757';
+    dragLineMat.color.set(arrowColor);
+    dragHeadMat.color.set(arrowColor);
+
+    const posAttr = dragLineGeo.attributes.position;
+    posAttr.setXYZ(0, from.x, 0.26, from.z);
+    posAttr.setXYZ(1, to.x, 0.26, to.z);
+    posAttr.needsUpdate = true;
+
+    dragHead.position.set(to.x, 0.28, to.z);
+    dragHead.rotation.y = Math.atan2(dx, dz);
+
+    if (hoveredCity && hoveredCity.id !== sourceCity.id) {
+      dragTargetRing.visible = true;
+      dragTargetRing.position.set(to.x, 0.05, to.z);
+    } else {
+      dragTargetRing.visible = false;
+    }
+    dragArrowGroup.visible = true;
+  }
 
   const smokePool = [];
   const smokeMat = new THREE.SpriteMaterial({
@@ -1393,100 +1446,26 @@ export function createMapRenderer(root, state, config, mode) {
           } else if (team.status === 'working' && typeof team.workElapsed === 'number') {
             team.workElapsed += deltaSeconds * bonusMultiplier;
           }
-        }
-        const maxCarry = estimateYieldForTroops(sourceCity, team.type, team.workers || WORKER_CREW_SIZE);
-        if ((team.carried || 0) > maxCarry) {
-          team.carried = maxCarry;
-        }
-      }
-    }
-
-    for (const site of state.resourceSites) {
-      const maxStock = site.maxStock || 150;
-      if (typeof site.stock === 'number' && site.stock < maxStock) {
-        site.stock = Math.min(maxStock, site.stock + 1.5 * deltaSeconds);
-      }
-    }
-  }
-
-  function syncExternalScoutReports() {
-    const msg = state.lastAction?.message || '';
-    if (msg && msg !== lastProcessedScoutMsg && (msg.includes('Trinh sát đã') || msg.includes('do thám xong') || msg.includes('Lộ rõ quân số'))) {
-      lastProcessedScoutMsg = msg;
-      let targetId = state.lastAction?.territoryId;
-      if (!targetId) {
-        const matchedCity = state.territories.find((c) => msg.includes(c.name));
-        if (matchedCity) targetId = matchedCity.id;
-      }
-      if (targetId) {
-        const nowTime = state.elapsed || elapsed;
-        localScoutExpiry.set(targetId, nowTime + 90);
-        if (!state.scoutedCities) state.scoutedCities = {};
-        state.scoutedCities[targetId] = Math.max(state.scoutedCities[targetId] || 0, nowTime + 90);
-        lastModalKey = '';
-      }
-    }
-  }
-
-  function getCityIntelExpiry(city) {
-    if (!city) return 0;
-    const nowTime = state.elapsed || elapsed;
-    const candidates = [
-      localScoutExpiry.get(city.id),
-      state.scoutedCities?.[city.id],
-      state.intel?.[city.id],
-      state.scouted?.[city.id],
-      state.revealedCities?.[city.id],
-      city.scoutedUntil,
-      city.intelUntil,
-      city.revealedUntil
-    ];
-    let bestExpiry = 0;
-    for (const val of candidates) {
-      if (typeof val === 'number' && val > bestExpiry) {
-        bestExpiry = val;
-      } else if (val === true) {
-        bestExpiry = Math.max(bestExpiry, nowTime + 90);
-      } else if (val && typeof val === 'object') {
-        const sub = val.expiresAt || val.until || val.expiry || 0;
-        if (typeof sub === 'number' && sub > bestExpiry) bestExpiry = sub;
-      }
-    }
-    if (city.scouted === true || city.isScouted === true || city.revealed === true) {
-      bestExpiry = Math.max(bestExpiry, nowTime + 90);
-    }
-    return bestExpiry;
-  }
-
-  function isCityIntelVisible(city) {
-    if (!city) return false;
-    if (mode !== 'play' || city.owner === PLAYER_FACTION) return true;
-    syncExternalScoutReports();
-    const nowTime = state.elapsed || elapsed;
-    return getCityIntelExpiry(city) > nowTime;
-  }
-
-  function getScoutRemainingSeconds(city) {
-    if (!city || city.owner === PLAYER_FACTION) return 0;
-    const nowTime = state.elapsed || elapsed;
-    const expiry = getCityIntelExpiry(city);
-    return Math.max(0, Math.ceil(expiry - nowTime));
-  }
-
-  // Strictly builds an attack order from ONLY the currently selected player city to ANY target city on the map
+  // Strictly builds an attack or reinforcement order from ONLY the currently selected player city to ANY target city on the map
   function buildSingleCityAttackOrder(targetId, forcedSourceId = null) {
     const target = state.territories.find((entry) => entry.id === targetId);
-    if (!target || target.owner === PLAYER_FACTION || isProtectedCapital(state, target)) return null;
+    if (!target || isProtectedCapital(state, target)) return null;
 
     const sourceId = forcedSourceId || state.pendingSourceId || state.selectedSource;
     const attacker = state.territories.find((c) => c.id === sourceId && c.owner === PLAYER_FACTION);
-    if (!attacker || Math.floor(attacker.units) <= 1) return null;
+    if (!attacker || attacker.id === target.id || Math.floor(attacker.units) <= 1) return null;
 
+    const isReinforce = target.owner === PLAYER_FACTION;
     const maxTroops = Math.max(1, Math.floor(attacker.units) - 1);
-    const targetDefense = Math.max(1, Math.floor((target.units + (target.guardUnits || 0)) * (1 + getDefenseBonus(target.level))));
-    const minCaptureTroops = Math.max(1, Math.ceil(targetDefense / Math.max(0.5, getAttackMultiplier(attacker.level))) + 1);
+    const targetDefense = isReinforce
+      ? Math.max(0, getCityTroopCap(target) - Math.floor(target.units))
+      : Math.max(1, Math.floor((target.units + (target.guardUnits || 0)) * (1 + getDefenseBonus(target.level))));
+    const minCaptureTroops = isReinforce
+      ? Math.max(1, Math.min(maxTroops, targetDefense || Math.ceil(maxTroops * 0.5)))
+      : Math.max(1, Math.ceil(targetDefense / Math.max(0.5, getAttackMultiplier(attacker.level))) + 1);
 
     return {
+      isReinforce,
       sourceId: attacker.id,
       sourceName: attacker.name,
       targetId: target.id,
@@ -1497,6 +1476,80 @@ export function createMapRenderer(root, state, config, mode) {
       canCaptureWithMax: maxTroops >= minCaptureTroops,
       recommendedTroops: Math.min(maxTroops, minCaptureTroops)
     };
+  }
+
+  function dispatchMarchDirect(sourceId, targetId, troopsCount, handlers = null) {
+    const src = state.territories.find((c) => c.id === sourceId && c.owner === PLAYER_FACTION);
+    const tgt = state.territories.find((c) => c.id === targetId);
+    if (!src || !tgt || src.id === tgt.id) return false;
+    if (isProtectedCapital(state, tgt)) {
+      state.lastAction = { territoryId: tgt.id, message: `🛡️ ${tgt.name} đang được bảo hộ thủ đô!` };
+      lastHudKey = '';
+      syncHud();
+      return false;
+    }
+
+    const maxSend = Math.max(0, Math.floor(src.units) - 1);
+    const troops = Math.max(1, Math.min(maxSend, Math.floor(troopsCount)));
+    if (maxSend < 1 || troops < 1) {
+      state.lastAction = { territoryId: src.id, message: `⚠️ ${src.name} cần tối thiểu 2 quân để xuất binh!` };
+      lastHudKey = '';
+      syncHud();
+      return false;
+    }
+
+    const isReinforce = tgt.owner === PLAYER_FACTION;
+    if (isReinforce) {
+      src.units -= troops;
+      src._prevUnits = src.units;
+      const dist = Math.hypot((tgt.x || 0) - (src.x || 0), (tgt.y || 0) - (src.y || 0));
+      state.marches.push({
+        id: `reinforce_${Date.now()}_${src.id}_${Math.floor(Math.random() * 1000)}`,
+        factionId: PLAYER_FACTION,
+        sourceId: src.id,
+        targetId: tgt.id,
+        troops,
+        unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
+        elapsed: 0,
+        duration: Math.max(2.0, Math.min(6.5, dist / 65)),
+        isReinforcement: true
+      });
+      soundEngine.playMarchHorn();
+      state.lastAction = {
+        territoryId: tgt.id,
+        message: `🛡️ ${src.name} điều ${troops} quân tiếp viện sang ${tgt.name}!`
+      };
+      lastHudKey = '';
+      syncHud();
+      return true;
+    }
+
+    const order = buildSingleCityAttackOrder(tgt.id, src.id);
+    const confirmed = order && handlers?.onConfirmDeployment?.({ ...order, troops });
+    if (!confirmed) {
+      src.units -= troops;
+      src._prevUnits = src.units;
+      const dist = Math.hypot((tgt.x || 0) - (src.x || 0), (tgt.y || 0) - (src.y || 0));
+      state.marches.push({
+        id: `march_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        factionId: PLAYER_FACTION,
+        sourceId: src.id,
+        targetId: tgt.id,
+        troops,
+        unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
+        elapsed: 0,
+        duration: Math.max(2.0, Math.min(6.5, dist / 65)),
+        isFallbackAttack: true
+      });
+      soundEngine.playMarchHorn();
+      state.lastAction = {
+        territoryId: tgt.id,
+        message: `⚔️ ${src.name} xuất ${troops} quân tiến đánh ${tgt.name}!`
+      };
+      lastHudKey = '';
+      syncHud();
+    }
+    return true;
   }
 
   function resolveFallbackBattle(march) {
@@ -1740,23 +1793,34 @@ export function createMapRenderer(root, state, config, mode) {
     closeCityModal();
     activeDeployment = order;
     const target = state.territories.find((city) => city.id === order.targetId);
-    const revealed = isCityIntelVisible(target);
+    const isReinforce = Boolean(order.isReinforce || target?.owner === PLAYER_FACTION);
+    const revealed = isReinforce || isCityIntelVisible(target);
+    if (hud.fields.deployKicker) {
+      hud.fields.deployKicker.textContent = isReinforce ? 'LỆNH ĐIỀU QUÂN TIẾP VIỆN' : 'LỆNH XUẤT CHINH ĐỘC LẬP';
+    }
     hud.fields.deployTitle.textContent = order.targetName;
     const source = state.territories.find((city) => city.id === activeDeployment.sourceId);
-    hud.fields.deployMeta.textContent = revealed
-      ? `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch thủ ${order.targetDefense}`
-      : `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch chưa do thám (DEF ???)`;
-    hud.fields.deployAdvice.textContent = !revealed
-      ? 'Chưa rõ quân số địch! Có thể cử trinh sát soi trước hoặc điều lượng quân an toàn.'
-      : order.canCaptureWithMax
-        ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
-        : `Chưa đủ quân để chiếm ngay · tối đa có thể điều ${order.maxTroops} quân.`;
+    hud.fields.deployMeta.textContent = isReinforce
+      ? `Chuyển quân từ ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  ${order.targetName} (${Math.floor(target?.units || 0)}/${getCityTroopCap(target)})`
+      : revealed
+        ? `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch thủ ${order.targetDefense}`
+        : `Thành xuất quân: ${order.sourceName} (${Math.floor(source?.units || 0)} quân)  →  Địch chưa do thám (DEF ???)`;
+    hud.fields.deployAdvice.textContent = isReinforce
+      ? `Sức chứa còn trống tại ${order.targetName}: ${order.targetDefense} lính.`
+      : !revealed
+        ? 'Chưa rõ quân số địch! Có thể cử trinh sát soi trước hoặc điều lượng quân an toàn.'
+        : order.canCaptureWithMax
+          ? `Tối thiểu ${order.minCaptureTroops} quân để vượt phòng thủ.`
+          : `Chưa đủ quân để chiếm ngay · tối đa có thể điều ${order.maxTroops} quân.`;
     buttons.troopSlider.min = '1';
     buttons.troopSlider.max = String(order.maxTroops);
-    buttons.troopRecommended.textContent = !revealed ? '50% QUÂN' : order.canCaptureWithMax ? 'ĐỦ ĐỂ CHIẾM' : 'GỬI TỐI ĐA';
+    buttons.troopRecommended.textContent = isReinforce ? 'ĐỦ TRẦN THÀNH' : !revealed ? '50% QUÂN' : order.canCaptureWithMax ? 'ĐỦ ĐỂ CHIẾM' : 'GỬI TỐI ĐA';
+    buttons.deployConfirm.textContent = isReinforce ? 'CHUYỂN QUÂN' : 'XUẤT QUÂN ĐÁNH';
     hud.fields.deployMax.textContent = `${order.maxTroops} tối đa`;
     hud.deployment.classList.add('show');
-    const initialCount = revealed ? order.recommendedTroops : Math.max(1, Math.floor(order.maxTroops * 0.5));
+    const initialCount = isReinforce
+      ? Math.max(1, Math.min(order.maxTroops, order.targetDefense || Math.floor(order.maxTroops * 0.5)))
+      : revealed ? order.recommendedTroops : Math.max(1, Math.floor(order.maxTroops * 0.5));
     setDeploymentCount(initialCount);
   }
 
@@ -2535,7 +2599,11 @@ export function createMapRenderer(root, state, config, mode) {
       setText(hud.fields.city, 'CHỌN THÀNH');
       setText(hud.fields.cityStats, 'Chạm vào thành trên bản đồ');
     }
-    setText(hud.fields.status, state.lastAction?.message || 'Duy nhất thành đang chọn xuất quân đánh bất kỳ thành địch nào.');
+    const rawMsg = state.lastAction?.message || '';
+    const cleanedMsg = rawMsg.includes('đồng minh kề bên')
+      ? 'Kéo mũi tên từ thành của ta sang thành bất kỳ (Million Lords) hoặc bấm ⚔️ TẤN CÔNG!'
+      : (rawMsg || 'Kéo mũi tên từ thành của ta sang thành bất kỳ (Million Lords) hoặc bấm ⚔️ TẤN CÔNG!');
+    setText(hud.fields.status, cleanedMsg);
   }
 
   function syncCityInterior() {
@@ -2864,7 +2932,6 @@ export function createMapRenderer(root, state, config, mode) {
 
       state.selectedSource = attacker.id;
       state.pendingSourceId = attacker.id;
-      handlers?.onAttackMode?.();
       state.lastAction = {
         territoryId: attacker.id,
         message: `⚔️ Chỉ thành ${attacker.name} (${Math.floor(attacker.units)} quân) xuất chinh — Chạm thành địch bất kỳ để đánh!`
@@ -2941,9 +3008,16 @@ export function createMapRenderer(root, state, config, mode) {
     const startGesture = (clientX, clientY, pointerId) => {
       panVelocityX = 0;
       panVelocityZ = 0;
-      const territoryId = mode === 'edit' ? pickTerritory(clientX, clientY) : null;
+      const territoryId = pickTerritory(clientX, clientY);
+      const pickedCity = territoryId ? state.territories.find((c) => c.id === territoryId) : null;
+      let gestureType = 'pan';
+      if (mode === 'edit' && territoryId) {
+        gestureType = 'city';
+      } else if (mode === 'play' && pickedCity && pickedCity.owner === PLAYER_FACTION) {
+        gestureType = 'million-lords-drag';
+      }
       gesture = {
-        type: territoryId ? 'city' : 'pan',
+        type: gestureType,
         territoryId,
         pointerId,
         startX: clientX,
@@ -2963,6 +3037,7 @@ export function createMapRenderer(root, state, config, mode) {
       if (pointers.size === 1) {
         startGesture(event.clientX, event.clientY, event.pointerId);
       } else if (pointers.size === 2) {
+        updateDragArrow(null, null, null);
         const [a, b] = [...pointers.values()];
         gesture = {
           type: 'pinch',
@@ -2990,10 +3065,19 @@ export function createMapRenderer(root, state, config, mode) {
         return;
       }
       if (event.pointerId !== gesture.pointerId) return;
-      if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 6) gesture.moved = true;
+      if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 8) gesture.moved = true;
       if (!gesture.moved) return;
 
-      if (gesture.type === 'city' && mode === 'edit') {
+      if (gesture.type === 'million-lords-drag' && mode === 'play') {
+        const sourceCity = state.territories.find((c) => c.id === gesture.territoryId && c.owner === PLAYER_FACTION);
+        const worldHit = screenToWorld(event.clientX, event.clientY);
+        const hoveredId = pickTerritory(event.clientX, event.clientY);
+        const hoveredCity = hoveredId ? state.territories.find((c) => c.id === hoveredId) : null;
+        if (sourceCity) {
+          state.selectedSource = sourceCity.id;
+          updateDragArrow(sourceCity, worldHit, hoveredCity);
+        }
+      } else if (gesture.type === 'city' && mode === 'edit') {
         const world = screenToWorld(event.clientX, event.clientY);
         if (world) handlers?.onMoveTerritory?.(gesture.territoryId, mapPosition(world));
       } else {
@@ -3011,14 +3095,38 @@ export function createMapRenderer(root, state, config, mode) {
     const releasePointer = (event) => {
       if (!pointers.has(event.pointerId)) return;
       pointers.delete(event.pointerId);
-      if (gesture && !gesture.moved && event.pointerId === gesture.pointerId && event.type === 'pointerup') {
-        const clickedId = pickTerritory(event.clientX, event.clientY);
-        if (clickedId) {
-          handleCityTap(clickedId, event.clientX, event.clientY);
-        } else if (mode === 'play' && state.pendingSourceId) {
-          state.pendingSourceId = null;
-          lastHudKey = '';
-          syncHud();
+      if (gesture && event.pointerId === gesture.pointerId) {
+        updateDragArrow(null, null, null);
+        if (gesture.moved && gesture.type === 'million-lords-drag' && event.type === 'pointerup') {
+          const dropTargetId = pickTerritory(event.clientX, event.clientY);
+          if (dropTargetId && dropTargetId !== gesture.territoryId) {
+            state.selectedSource = gesture.territoryId;
+            state.pendingSourceId = null;
+            const order = buildSingleCityAttackOrder(dropTargetId, gesture.territoryId);
+            if (order) {
+              openDeployment(order);
+            } else {
+              const srcCity = state.territories.find((c) => c.id === gesture.territoryId);
+              const tgtCity = state.territories.find((c) => c.id === dropTargetId);
+              state.lastAction = {
+                territoryId: dropTargetId,
+                message: isProtectedCapital(state, tgtCity)
+                  ? `🛡️ ${tgtCity?.name} đang được bảo hộ thủ đô!`
+                  : `⚠️ ${srcCity?.name || 'Thành xuất quân'} cần tối thiểu 2 quân để điều binh!`
+              };
+              lastHudKey = '';
+              syncHud();
+            }
+          }
+        } else if (!gesture.moved && event.type === 'pointerup') {
+          const clickedId = pickTerritory(event.clientX, event.clientY);
+          if (clickedId) {
+            handleCityTap(clickedId, event.clientX, event.clientY);
+          } else if (mode === 'play' && state.pendingSourceId) {
+            state.pendingSourceId = null;
+            lastHudKey = '';
+            syncHud();
+          }
         }
       }
       if (pointers.size === 1) {
@@ -3044,7 +3152,6 @@ export function createMapRenderer(root, state, config, mode) {
       if (targetCity.owner === PLAYER_FACTION) {
         state.selectedSource = targetCity.id;
         state.pendingSourceId = targetCity.id;
-        handlers?.onAttackMode?.();
         closeCityModal();
         state.lastAction = {
           territoryId: targetCity.id,
@@ -3155,34 +3262,7 @@ export function createMapRenderer(root, state, config, mode) {
       if (!activeDeployment) return;
       const order = { ...activeDeployment, troops: Number(buttons.troopSlider.value) };
       closeDeployment();
-      const confirmed = handlers?.onConfirmDeployment?.(order);
-      if (!confirmed) {
-        const src = state.territories.find((c) => c.id === order.sourceId);
-        const tgt = state.territories.find((c) => c.id === order.targetId);
-        if (src && tgt && src.owner === PLAYER_FACTION && src.units > order.troops) {
-          src.units -= order.troops;
-          src._prevUnits = src.units;
-          const dist = Math.hypot((tgt.x || 0) - (src.x || 0), (tgt.y || 0) - (src.y || 0));
-          state.marches.push({
-            id: `march_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            factionId: PLAYER_FACTION,
-            sourceId: src.id,
-            targetId: tgt.id,
-            troops: order.troops,
-            unitClass: (src.barracksLevel || 1) >= 4 ? 'knights' : (src.barracksLevel || 1) >= 3 ? 'cavalry' : 'infantry',
-            elapsed: 0,
-            duration: Math.max(2.2, Math.min(6.5, dist / 65)),
-            isFallbackAttack: true
-          });
-          soundEngine.playMarchHorn();
-          state.lastAction = {
-            territoryId: tgt.id,
-            message: `⚔️ ${src.name} xuất ${order.troops} quân tiến đánh ${tgt.name}!`
-          };
-          lastHudKey = '';
-          syncHud();
-        }
-      }
+      dispatchMarchDirect(order.sourceId, order.targetId, order.troops, handlers);
     });
     buttons.abandonCapital.addEventListener('click', openCapitalConfirm);
     buttons.capitalCancel.addEventListener('click', closeCapitalConfirm);

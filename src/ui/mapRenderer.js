@@ -34,7 +34,7 @@ const GATHER_RADIUS_MAP_UNITS = 720;
 const MIN_GARRISON_KEEP = 15;
 
 /* ============================================================================
-- CƠ CHẾ CÂN BẰNG KINH TẾ & GIỚI HẠN TRẦN QUÂN SỐ / VÀNG MỖI THÀNH
+- CÂN BẰNG KINH TẾ & GIỚI HẠN QUÂN SỐ / VÀNG MỖI THÀNH
 - ========================================================================== */
 function getCityTroopCap(city) {
   if (!city) return 120;
@@ -83,7 +83,7 @@ function getArmyUpkeepCost(totalTroops) {
 }
 
 const FACTION_TINT = {
-  player: '#1e90ff',
+  player: '#2596ff',
   bot_ember: '#f05442',
   bot_iris: '#b574f2',
   bot_azure: '#2cc9d6',
@@ -93,9 +93,6 @@ const FACTION_TINT = {
   neutral: '#c6aa70'
 };
 
-/* ============================================================================
-- CÂN ĐỐI NÂNG CẤP TRỒNG TRỌT CẤP 1 -> CẤP 10 (GIẢM TỐI ĐA 50% THỜI GIAN)
-- ========================================================================== */
 const FARM_UPGRADE_TIERS = [
   { level: 1, gold: 45, wood: 20, timeReducePct: 5, yieldPct: 10 },
   { level: 2, gold: 85, wood: 40, timeReducePct: 10, yieldPct: 20 },
@@ -116,8 +113,7 @@ function getFarmTierConfig(currentLevel) {
 }
 
 function getFarmTimeReductionPercent(level) {
-  const lvl = Math.max(0, Math.min(MAX_FARM_LEVEL, Math.floor(level || 0)));
-  return Math.min(50, lvl * 5);
+  return Math.min(50, Math.max(0, Math.min(MAX_FARM_LEVEL, Math.floor(level || 0))) * 5);
 }
 
 function getFarmBonusPercent(level) {
@@ -129,7 +125,7 @@ function getPastureBonusPercent(level) {
 }
 
 /* ============================================================================
-- EPIC BATTLE & FANFARE SOUND ENGINE (WEB AUDIO API SYNTHESIZER)
+- ÂM THANH CHIẾN TRẬN WEB AUDIO API
 - ========================================================================== */
 function createBattleSoundEngine() {
   let ctx = null;
@@ -141,16 +137,12 @@ function createBattleSoundEngine() {
       if (!AudioCtx) return null;
       ctx = new AudioCtx();
     }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     if (!noiseBuffer && ctx) {
       const length = Math.floor(ctx.sampleRate * 1.2);
       noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) {
-        data[i] = Math.random() * 2 - 1;
-      }
+      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
     }
     return ctx;
   }
@@ -163,57 +155,13 @@ function createBattleSoundEngine() {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(pitch * 1.45, time);
     osc.frequency.exponentialRampToValueAtTime(Math.max(32, pitch * 0.48), time + duration);
-
     gain.gain.setValueAtTime(0.001, time);
     gain.gain.linearRampToValueAtTime(gainVal, time + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
-
     osc.connect(gain);
     gain.connect(audio.destination);
     osc.start(time);
     osc.stop(time + duration + 0.02);
-  }
-
-  function playSteelClash(time, intensity = 1) {
-    const audio = ensureContext();
-    if (!audio || !noiseBuffer) return;
-
-    const freqs = [1480, 2340, 3560];
-    freqs.forEach((f, idx) => {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
-      const detune = (Math.random() - 0.5) * 90;
-      osc.frequency.setValueAtTime(f + detune, time);
-      osc.frequency.exponentialRampToValueAtTime((f + detune) * 0.88, time + 0.26);
-
-      const peak = (0.11 / (idx + 1)) * intensity;
-      gain.gain.setValueAtTime(0.001, time);
-      gain.gain.linearRampToValueAtTime(peak, time + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.26);
-
-      osc.connect(gain);
-      gain.connect(audio.destination);
-      osc.start(time);
-      osc.stop(time + 0.28);
-    });
-
-    const src = audio.createBufferSource();
-    src.buffer = noiseBuffer;
-    const filter = audio.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2800, time);
-    filter.Q.setValueAtTime(3.2, time);
-
-    const nGain = audio.createGain();
-    nGain.gain.setValueAtTime(0.24 * intensity, time);
-    nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
-
-    src.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(audio.destination);
-    src.start(time);
-    src.stop(time + 0.18);
   }
 
   function playWarHorn(time, baseFreq = 110, duration = 0.72, vol = 0.22) {
@@ -223,199 +171,85 @@ function createBattleSoundEngine() {
     const osc2 = audio.createOscillator();
     const filter = audio.createBiquadFilter();
     const gain = audio.createGain();
-
     osc1.type = 'sawtooth';
     osc2.type = 'sawtooth';
     osc1.frequency.setValueAtTime(baseFreq * 0.94, time);
     osc1.frequency.linearRampToValueAtTime(baseFreq, time + 0.12);
     osc2.frequency.setValueAtTime(baseFreq * 1.498, time);
-
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(420, time);
     filter.frequency.linearRampToValueAtTime(980, time + 0.22);
-    filter.frequency.linearRampToValueAtTime(520, time + duration);
-
     gain.gain.setValueAtTime(0.001, time);
     gain.gain.linearRampToValueAtTime(vol, time + 0.09);
-    gain.gain.setValueAtTime(vol * 0.9, time + duration - 0.18);
     gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
-
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(gain);
     gain.connect(audio.destination);
-
     osc1.start(time);
     osc2.start(time);
     osc1.stop(time + duration + 0.03);
     osc2.stop(time + duration + 0.03);
   }
 
-  function playBattleClash() {
-    const audio = ensureContext();
-    if (!audio) return;
-    const now = audio.currentTime;
-    playWarDrum(now, 88, 0.42, 0.45);
-    playWarDrum(now + 0.14, 76, 0.45, 0.48);
-    playSteelClash(now + 0.03, 1.15);
-    playSteelClash(now + 0.17, 0.95);
-    playSteelClash(now + 0.31, 1.1);
-    playWarHorn(now + 0.05, 98, 0.55, 0.16);
-  }
-
-  function playMarchHorn() {
-    const audio = ensureContext();
-    if (!audio) return;
-    const now = audio.currentTime;
-    playWarDrum(now, 92, 0.3, 0.35);
-    playWarDrum(now + 0.16, 110, 0.32, 0.38);
-    playWarHorn(now + 0.04, 130.81, 0.62, 0.2);
-  }
-
-  function playScoutGallop() {
-    const audio = ensureContext();
-    if (!audio) return;
-    const now = audio.currentTime;
-    for (let i = 0; i < 4; i += 1) {
-      playWarDrum(now + i * 0.09, 155 + (i % 2) * 25, 0.11, 0.22);
-    }
-  }
-
-  function playVictoryFanfare() {
-    const audio = ensureContext();
-    if (!audio) return;
-    const now = audio.currentTime;
-    const notes = [
-      { freq: 261.63, t: 0, dur: 0.22, vol: 0.22 },
-      { freq: 329.63, t: 0.16, dur: 0.22, vol: 0.23 },
-      { freq: 392.00, t: 0.32, dur: 0.24, vol: 0.25 },
-      { freq: 523.25, t: 0.50, dur: 0.85, vol: 0.30 }
-    ];
-    playWarDrum(now, 95, 0.4, 0.42);
-    playWarDrum(now + 0.50, 85, 0.65, 0.52);
-
-    for (const n of notes) {
-      const osc = audio.createOscillator();
-      const sub = audio.createOscillator();
-      const filter = audio.createBiquadFilter();
-      const gain = audio.createGain();
-
-      osc.type = 'sawtooth';
-      sub.type = 'triangle';
-      osc.frequency.setValueAtTime(n.freq, now + n.t);
-      sub.frequency.setValueAtTime(n.freq * 0.5, now + n.t);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1450, now + n.t);
-
-      gain.gain.setValueAtTime(0.001, now + n.t);
-      gain.gain.linearRampToValueAtTime(n.vol, now + n.t + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.dur);
-
-      osc.connect(filter);
-      sub.connect(filter);
-      filter.connect(gain);
-      gain.connect(audio.destination);
-
-      osc.start(now + n.t);
-      sub.start(now + n.t);
-      osc.stop(now + n.t + n.dur + 0.04);
-      sub.stop(now + n.t + n.dur + 0.04);
-    }
-  }
-
-  function playDefeatHorn() {
-    const audio = ensureContext();
-    if (!audio) return;
-    const now = audio.currentTime;
-    playWarDrum(now, 74, 0.55, 0.45);
-    playWarDrum(now + 0.42, 62, 0.75, 0.48);
-    playWarHorn(now, 155.56, 0.42, 0.21);
-    playWarHorn(now + 0.38, 130.81, 0.82, 0.24);
-  }
-
   return {
     unlock: ensureContext,
-    playBattleClash,
-    playMarchHorn,
-    playScoutGallop,
-    playVictoryFanfare,
-    playDefeatHorn
+    playBattleClash() {
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      playWarDrum(now, 88, 0.42, 0.45);
+      playWarDrum(now + 0.14, 76, 0.45, 0.48);
+      playWarHorn(now + 0.05, 98, 0.55, 0.16);
+    },
+    playMarchHorn() {
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      playWarDrum(now, 92, 0.3, 0.35);
+      playWarHorn(now + 0.04, 130.81, 0.62, 0.2);
+    },
+    playScoutGallop() {
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      for (let i = 0; i < 4; i += 1) playWarDrum(now + i * 0.09, 155 + (i % 2) * 25, 0.11, 0.22);
+    },
+    playVictoryFanfare() {
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      playWarDrum(now, 95, 0.4, 0.42);
+      playWarHorn(now + 0.15, 196, 0.75, 0.24);
+    },
+    playDefeatHorn() {
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      playWarDrum(now, 74, 0.55, 0.45);
+      playWarHorn(now, 155.56, 0.42, 0.21);
+    }
   };
 }
 
 function getBarracksSkinInfo(level) {
   const lvl = Math.max(1, Math.floor(level || 1));
-  if (lvl >= 4) {
-    return {
-      tier: 4,
-      name: 'Cấm Vệ Hoàng Kim',
-      gear: 'Giáp vàng ròng · Mào lông đỏ · Thương thần',
-      icon: '👑⚔️🛡️',
-      armorHex: '#e6b84c',
-      trimHex: '#fff0a6',
-      weaponHex: '#ffe999',
-      shieldHex: '#b91c1c',
-      capeHex: '#991b1b',
-      crestHex: '#ff4d2e',
-      crest: true
-    };
-  }
-  if (lvl === 3) {
-    return {
-      tier: 3,
-      name: 'Kỵ Binh Thiết Giáp',
-      gear: 'Giáp thép xanh · Mào chiến · Kích dài',
-      icon: '🐎🛡️⚔️',
-      armorHex: '#63b3ed',
-      trimHex: '#dbeafe',
-      weaponHex: '#e2e8f0',
-      shieldHex: '#1e3a8a',
-      capeHex: '#1d4ed8',
-      crestHex: '#38bdf8',
-      crest: true
-    };
-  }
-  if (lvl === 2) {
-    return {
-      tier: 2,
-      name: 'Bộ Binh Giáp Sắt',
-      gear: 'Giáp sắt bạc · Mũ chiến · Giáo thép',
-      icon: '🛡️🗡️',
-      armorHex: '#cbd5e1',
-      trimHex: '#f8fafc',
-      weaponHex: '#f1f5f9',
-      shieldHex: '#475569',
-      capeHex: null,
-      crestHex: null,
-      crest: false
-    };
-  }
-  return {
-    tier: 1,
-    name: 'Dân Binh Giáo Gỗ',
-    gear: 'Áo vải · Giáo tre đầu đồng',
-    icon: '⛺🛡️',
-    armorHex: null,
-    trimHex: '#a3895d',
-    weaponHex: '#c5d1c9',
-    shieldHex: '#7c5836',
-    capeHex: null,
-    crestHex: null,
-    crest: false
-  };
+  if (lvl >= 4) return { tier: 4, name: 'Cấm Vệ Hoàng Kim', gear: 'Giáp vàng ròng · Mào lông đỏ · Thương thần', icon: '👑⚔️🛡️' };
+  if (lvl === 3) return { tier: 3, name: 'Kỵ Binh Thiết Giáp', gear: 'Giáp thép xanh · Mào chiến · Kích dài', icon: '🐎🛡️⚔️' };
+  if (lvl === 2) return { tier: 2, name: 'Bộ Binh Giáp Sắt', gear: 'Giáp sắt bạc · Mũ chiến · Giáo thép', icon: '🛡️🗡️' };
+  return { tier: 1, name: 'Dân Binh Giáo Gỗ', gear: 'Áo vải · Giáo tre đầu đồng', icon: '⛺🛡️' };
 }
 
 const HUD_CSS = `
-  .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-  .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:660px;margin:0 auto}
+  .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none}
+  .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:660px;margin:0 auto;pointer-events:none}
   .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;min-height:36px}
   .vc-title{flex:1;margin:0;text-align:left;padding-left:4px;font-size:clamp(14px,2.8vw,22px);line-height:1.1;letter-spacing:.6px;font-weight:900;color:#f4e3b2;text-shadow:0 2px 6px #0d151d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .vc-head-controls{display:flex;align-items:center;gap:5px;flex-shrink:0}
-  .vc-mini-ctrl{height:34px;min-width:34px;padding:0 10px;border:1px solid #9bc8f4;border-radius:10px;background:#245f91;color:#f1f7ff;font:900 12px system-ui,sans-serif;letter-spacing:.2px;pointer-events:auto;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+  .vc-mini-ctrl{height:34px;min-width:34px;padding:0 10px;border:1px solid #9bc8f4;border-radius:10px;background:rgba(28,74,114,.92);color:#f1f7ff;font:900 12px system-ui,sans-serif;letter-spacing:.2px;pointer-events:auto;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
   .vc-mini-ctrl:active{transform:translateY(1px);filter:brightness(1.15)}
 
-  .vc-card{background:rgba(19,32,43,.95);border:1px solid rgba(213,190,132,.4)}
+  .vc-card{background:rgba(15,27,37,.92);backdrop-filter:blur(6px);border:1px solid rgba(213,190,132,.42);box-shadow:0 6px 20px rgba(0,0,0,.38)}
   .vc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px}
   .vc-stat{min-height:40px;border:0;border-radius:9px;background:rgba(255,255,255,.06);display:flex;flex-direction:column;justify-content:center;align-items:center;color:inherit;font:inherit;padding:2px}
   .vc-score-button{pointer-events:auto;cursor:pointer;touch-action:manipulation}.vc-score-button:active{filter:brightness(1.25)}
@@ -425,7 +259,7 @@ const HUD_CSS = `
   .vc-resources{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px;padding:3px}
   .vc-resource{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:8px;background:rgba(255,255,255,.06);min-height:26px;font-size:12px;font-weight:850;color:#fff3d3}
   .vc-resource em{font-style:normal;font-size:13px}
-  .vc-map-legend{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 4px 0;color:#e2e9db;font-size:10px;font-weight:750}
+  .vc-map-legend{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 4px 0;color:#e2e9db;font-size:10px;font-weight:750;text-shadow:0 1px 3px #000}
   .vc-upkeep-pill{color:#a8dfc6;font-weight:800}
   .vc-upkeep-pill.drain{color:#ffb4ab}
   .vc-legend-dots{display:flex;gap:7px}
@@ -627,21 +461,25 @@ const HUD_CSS = `
 `;
 
 function warpCoordinates(gridX, gridZ) {
+  const gx = Number.isFinite(gridX) ? gridX : 0;
+  const gz = Number.isFinite(gridZ) ? gridZ : 0;
   return {
-    x: gridX + 0.14 * gridZ + 0.38 * Math.sin(gridZ * 0.55 + gridX * 0.2) + 0.18 * Math.sin(gridX * 0.9),
-    z: gridZ - 0.1 * gridX + 0.42 * Math.sin(gridX * 0.48 + gridZ * 0.22) + 0.15 * Math.cos(gridZ * 0.65)
+    x: gx + 0.14 * gz + 0.38 * Math.sin(gz * 0.55 + gx * 0.2) + 0.18 * Math.sin(gx * 0.9),
+    z: gz - 0.1 * gx + 0.42 * Math.sin(gx * 0.48 + gz * 0.22) + 0.15 * Math.cos(gz * 0.65)
   };
 }
 
 function worldPosition(point) {
-  const gridX = (point.x - MAP_CENTER_X) / WORLD_SCALE;
-  const gridZ = (point.y - MAP_CENTER_Y) / WORLD_SCALE;
+  const px = Number.isFinite(point?.x) ? point.x : 0;
+  const py = Number.isFinite(point?.y) ? point.y : 0;
+  const gridX = (px - MAP_CENTER_X) / WORLD_SCALE;
+  const gridZ = (py - MAP_CENTER_Y) / WORLD_SCALE;
   return warpCoordinates(gridX, gridZ);
 }
 
 function mapPosition(world) {
-  let gridX = world.x;
-  let gridZ = world.z;
+  let gridX = Number.isFinite(world?.x) ? world.x : 0;
+  let gridZ = Number.isFinite(world?.z) ? world.z : 0;
   for (let i = 0; i < 8; i += 1) {
     const estimate = warpCoordinates(gridX, gridZ);
     gridX += world.x - estimate.x;
@@ -670,7 +508,7 @@ function ownerLabel(owner) {
   return `Lãnh chúa ${BOT_LABELS[owner] || 'Địch'}`;
 }
 
-function makeRoundedLabel(THREE, width = 192, height = 64) {
+function makeRoundedLabel(THREE, width = 220, height = 72) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -687,18 +525,18 @@ function makeRoundedLabel(THREE, width = 192, height = 64) {
 
 function drawActionMarker(context, markerType, canvasW, canvasH) {
   if (!markerType) return;
-  const x = canvasW - 19;
-  const y = canvasH - 19;
+  const x = canvasW - 20;
+  const y = canvasH - 20;
   const attackable = markerType === 'attackable';
   const capital = markerType === 'capital';
   const ally = markerType === 'ally';
   context.save();
   context.beginPath();
-  context.arc(x, y, 12, 0, Math.PI * 2);
+  context.arc(x, y, 13, 0, Math.PI * 2);
   context.fillStyle = ally ? '#1e90ff' : attackable ? '#278b6b' : capital ? '#39729a' : '#874552';
   context.fill();
-  context.strokeStyle = 'rgba(255,255,255,.9)';
-  context.lineWidth = 1.8;
+  context.strokeStyle = 'rgba(255,255,255,.92)';
+  context.lineWidth = 2;
   context.stroke();
   context.lineCap = 'round';
 
@@ -712,7 +550,7 @@ function drawActionMarker(context, markerType, canvasW, canvasH) {
     context.fill();
   } else if (attackable) {
     context.strokeStyle = '#ffffff';
-    context.lineWidth = 2.2;
+    context.lineWidth = 2.3;
     context.beginPath();
     context.moveTo(x - 5, y - 6);
     context.lineTo(x + 5, y + 5);
@@ -745,70 +583,41 @@ function drawActionMarker(context, markerType, canvasW, canvasH) {
 function paintLabel(label, title, detail, tint, markerType = null, isAlly = false) {
   const { canvas, context } = label;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = isAlly ? 'rgba(13, 39, 68, 0.95)' : 'rgba(17, 29, 38, 0.92)';
+  const grad = context.createLinearGradient(0, 0, 0, canvas.height);
+  if (isAlly) {
+    grad.addColorStop(0, 'rgba(18, 56, 98, 0.96)');
+    grad.addColorStop(1, 'rgba(10, 29, 52, 0.96)');
+  } else {
+    grad.addColorStop(0, 'rgba(26, 40, 52, 0.95)');
+    grad.addColorStop(1, 'rgba(13, 22, 30, 0.95)');
+  }
+  context.fillStyle = grad;
   context.beginPath();
-  context.roundRect(2, 3, canvas.width - 4, canvas.height - 6, 13);
+  context.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 14);
   context.fill();
   context.strokeStyle = tint;
   context.lineWidth = isAlly ? 4 : 3;
   context.stroke();
+
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillStyle = isAlly ? '#bfe3ff' : '#f4e7c5';
-  context.font = 'bold 20px system-ui, sans-serif';
-  context.fillText(title, canvas.width / 2, 22, canvas.width - 14);
+  context.fillStyle = isAlly ? '#d2ecff' : '#faeac4';
+  context.font = 'bold 21px system-ui, sans-serif';
+  context.fillText(title, canvas.width / 2, 23, canvas.width - 16);
   context.fillStyle = isAlly ? '#ffffff' : '#d6e4dc';
-  context.font = 'bold 16px system-ui, sans-serif';
-  const detailX = markerType ? (canvas.width - 24) / 2 : canvas.width / 2;
-  const detailMaxW = markerType ? canvas.width - 42 : canvas.width - 14;
-  context.fillText(detail, detailX, 45, detailMaxW);
+  context.font = 'bold 16.5px system-ui, sans-serif';
+  const detailX = markerType ? (canvas.width - 26) / 2 : canvas.width / 2;
+  const detailMaxW = markerType ? canvas.width - 46 : canvas.width - 16;
+  context.fillText(detail, detailX, 48, detailMaxW);
   drawActionMarker(context, markerType, canvas.width, canvas.height);
   label.texture.needsUpdate = true;
 }
 
 /* ============================================================================
-- SÂN ĐẤT / ĐÁ CUỘI TÁN VIỀN MỀM GIÚP THÀNH TRÌ HÒA LÀM MỘT VỚI THẢM CỎ
+- TEXTURE ĐỊA HÌNH CHI TIẾT CAO (CỎ CHI TIẾT, ĐÁ NÚI, SÔNG NGÒI, ĐƯỜNG ĐẤT)
 - ========================================================================== */
-function createFortressGroundBlend(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(48, 48, 8, 48, 48, 46);
-  grad.addColorStop(0, 'rgba(132, 122, 98, 0.96)');
-  grad.addColorStop(0.38, 'rgba(116, 112, 82, 0.86)');
-  grad.addColorStop(0.68, 'rgba(84, 108, 56, 0.52)');
-  grad.addColorStop(1, 'rgba(74, 102, 48, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 96, 96);
-
-  for (let i = 0; i < 42; i += 1) {
-    const angle = (i * 2.3999) % (Math.PI * 2);
-    const dist = 10 + (i % 13) * 2.1;
-    const sx = 48 + Math.cos(angle) * dist;
-    const sy = 48 + Math.sin(angle) * dist;
-    const r = 1.2 + (i % 3) * 0.7;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(92, 88, 72, 0.55)' : 'rgba(154, 146, 122, 0.45)';
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-}
-
-/* ============================================================================
-- ĐỊA HÌNH ĐỒNG CỎ, HOA TÍM DẠI (HEATHER) & ĐƯỜNG MÒN PHONG CÁCH AGE OF EMPIRES IV
-- ========================================================================== */
-function createFallbackTerrainTexture(THREE, territories) {
-  const size = 1024;
+function createDetailedTerrainTexture(THREE, territories) {
+  const size = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -831,43 +640,44 @@ function createFallbackTerrainTexture(THREE, territories) {
       + hash(ix + 1, iy + 1) * ux * uy;
   };
   const fbm = (x, y) => (
-    0.55 * noise2D(x, y)
-    + 0.30 * noise2D(x * 2.1, y * 2.1)
-    + 0.15 * noise2D(x * 4.3, y * 4.3)
+    0.52 * noise2D(x, y)
+    + 0.28 * noise2D(x * 2.15, y * 2.15)
+    + 0.13 * noise2D(x * 4.4, y * 4.4)
+    + 0.07 * noise2D(x * 9.1, y * 9.1)
   );
 
   const img = ctx.createImageData(size, size);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      const nx = (x / size) * 11.5;
-      const ny = (y / size) * 11.5;
+      const nx = (x / size) * 14.0;
+      const ny = (y / size) * 14.0;
       const elevation = fbm(nx, ny);
-      const patch = noise2D(nx * 3.8 + 11.2, ny * 3.8 - 4.7);
-      const heatherMask = fbm(nx * 2.4 - 6.3, ny * 2.4 + 8.1);
-      const t = Math.max(0, Math.min(1, elevation * 0.72 + patch * 0.28));
+      const micro = noise2D(nx * 14.0, ny * 14.0);
+      const heatherMask = fbm(nx * 2.6 - 6.3, ny * 2.6 + 8.1);
+      const t = Math.max(0, Math.min(1, elevation * 0.78 + micro * 0.22));
 
       let r; let g; let b;
-      if (t < 0.36) {
-        const k = t / 0.36;
-        r = 62 + (88 - 62) * k;
-        g = 98 + (126 - 98) * k;
-        b = 42 + (50 - 42) * k;
+      if (t < 0.34) {
+        const k = t / 0.34;
+        r = 52 + (78 - 52) * k;
+        g = 88 + (118 - 88) * k;
+        b = 38 + (46 - 38) * k;
       } else if (t < 0.72) {
-        const k = (t - 0.36) / 0.36;
-        r = 88 + (124 - 88) * k;
-        g = 126 + (148 - 126) * k;
-        b = 50 + (62 - 50) * k;
+        const k = (t - 0.34) / 0.38;
+        r = 78 + (116 - 78) * k;
+        g = 118 + (144 - 118) * k;
+        b = 46 + (58 - 46) * k;
       } else {
         const k = (t - 0.72) / 0.28;
-        r = 124 + (146 - 124) * k;
-        g = 148 + (158 - 148) * k;
-        b = 62 + (78 - 62) * k;
+        r = 116 + (146 - 116) * k;
+        g = 144 + (154 - 144) * k;
+        b = 58 + (82 - 58) * k;
       }
 
-      if (heatherMask > 0.58) {
-        const hStrength = Math.min(0.68, (heatherMask - 0.58) * 2.6);
-        r = r * (1 - hStrength) + 126 * hStrength;
-        g = g * (1 - hStrength) + 104 * hStrength;
+      if (heatherMask > 0.60) {
+        const hStrength = Math.min(0.62, (heatherMask - 0.60) * 2.5);
+        r = r * (1 - hStrength) + 124 * hStrength;
+        g = g * (1 - hStrength) + 98 * hStrength;
         b = b * (1 - hStrength) + 148 * hStrength;
       }
 
@@ -885,22 +695,51 @@ function createFallbackTerrainTexture(THREE, territories) {
     y: ((world.z / (39.9 * 2)) + 0.5) * size
   });
 
+  // Vẽ sông ngòi uốn lượn tự nhiên trên lục địa
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const drawRiver = (pts) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] * size, pts[0][1] * size);
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const xc = (pts[i][0] + pts[i + 1][0]) * 0.5 * size;
+      const yc = (pts[i][1] + pts[i + 1][1]) * 0.5 * size;
+      ctx.quadraticCurveTo(pts[i][0] * size, pts[i][1] * size, xc, yc);
+    }
+    ctx.strokeStyle = 'rgba(194, 174, 122, 0.72)';
+    ctx.lineWidth = 28;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#256782';
+    ctx.lineWidth = 17;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#3a86a3';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+  };
+  drawRiver([[0.12, 0.24], [0.26, 0.32], [0.34, 0.42], [0.32, 0.58], [0.24, 0.74]]);
+  drawRiver([[0.86, 0.28], [0.74, 0.38], [0.68, 0.52], [0.72, 0.68], [0.80, 0.80]]);
+  ctx.restore();
+
   const cityPoints = new Map();
   for (const city of territories) {
     cityPoints.set(city.id, toTex(worldPosition(city)));
   }
 
   for (const pt of cityPoints.values()) {
-    const rocky = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 22);
-    rocky.addColorStop(0, 'rgba(138, 128, 102, 0.92)');
-    rocky.addColorStop(0.55, 'rgba(130, 126, 94, 0.58)');
+    const rocky = ctx.createRadialGradient(pt.x, pt.y, 4, pt.x, pt.y, 44);
+    rocky.addColorStop(0, 'rgba(136, 124, 96, 0.94)');
+    rocky.addColorStop(0.55, 'rgba(126, 122, 88, 0.58)');
     rocky.addColorStop(1, 'rgba(110, 124, 74, 0)');
     ctx.fillStyle = rocky;
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 22, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, 44, 0, Math.PI * 2);
     ctx.fill();
   }
 
+  // Đường mòn giao thương nối giữa các thành
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const city of territories) {
@@ -915,19 +754,19 @@ function createFallbackTerrainTexture(THREE, territories) {
       const dist = Math.hypot(dx, dy) || 1;
       const cA = city.id.charCodeAt(5) || 1;
       const cB = neighborId.charCodeAt(5) || 2;
-      const bend = (((cA * 17 + cB * 31) % 2 === 0) ? 1 : -1) * Math.min(16, dist * 0.16);
+      const bend = (((cA * 17 + cB * 31) % 2 === 0) ? 1 : -1) * Math.min(30, dist * 0.16);
       const ctrlX = (from.x + to.x) * 0.5 + (-dy / dist) * bend;
       const ctrlY = (from.y + to.y) * 0.5 + (dx / dist) * bend;
 
-      ctx.strokeStyle = 'rgba(104, 94, 64, 0.52)';
-      ctx.lineWidth = 5.4;
+      ctx.strokeStyle = 'rgba(92, 82, 54, 0.58)';
+      ctx.lineWidth = 10.5;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(188, 174, 126, 0.82)';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(196, 180, 130, 0.85)';
+      ctx.lineWidth = 5.2;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, to.x, to.y);
@@ -937,23 +776,57 @@ function createFallbackTerrainTexture(THREE, territories) {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
 }
 
+function createFortressGroundBlend(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(136, 124, 98, 0.96)');
+  grad.addColorStop(0.42, 'rgba(116, 110, 82, 0.86)');
+  grad.addColorStop(0.72, 'rgba(84, 108, 56, 0.48)');
+  grad.addColorStop(1, 'rgba(74, 102, 48, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  for (let i = 0; i < 64; i += 1) {
+    const angle = (i * 2.3999) % (Math.PI * 2);
+    const dist = 14 + (i % 16) * 2.4;
+    const sx = 64 + Math.cos(angle) * dist;
+    const sy = 64 + Math.sin(angle) * dist;
+    const r = 1.4 + (i % 3) * 0.8;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(86, 82, 66, 0.62)' : 'rgba(162, 152, 128, 0.5)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+}
+
 function createIslandLayer(THREE, scene, options) {
-  const { radiusX, radiusZ, y, phase = 0, material, centerX = 0, centerZ = 0 } = options;
+  const { radiusX, radiusZ, y, phase = 0, material, centerX = 0, centerZ = 0, receiveShadow = false } = options;
   const shape = new THREE.Shape();
-  const steps = 64;
+  const steps = 80;
   for (let i = 0; i <= steps; i += 1) {
     const angle = (i / steps) * Math.PI * 2;
     const ripple = 1 + 0.035 * Math.sin(angle * 3 + phase) + 0.025 * Math.cos(angle * 7 - phase) + 0.012 * Math.sin(angle * 11 + phase * 2);
     const x = centerX + Math.cos(angle) * radiusX * ripple;
     const z = centerZ + Math.sin(angle) * radiusZ * ripple;
-    const px = x;
-    const py = -z;
-    if (i === 0) shape.moveTo(px, py);
-    else shape.lineTo(px, py);
+    if (i === 0) shape.moveTo(x, -z);
+    else shape.lineTo(x, -z);
   }
   shape.closePath();
   const geometry = new THREE.ShapeGeometry(shape, 1);
@@ -968,17 +841,18 @@ function createIslandLayer(THREE, scene, options) {
   const island = new THREE.Mesh(geometry, material);
   island.rotation.x = -Math.PI / 2;
   island.position.y = y;
+  island.receiveShadow = receiveShadow;
   scene.add(island);
   return island;
 }
 
 function createLake(THREE, scene, centerX, centerZ, radiusX, radiusZ, sandMaterial, waterMaterial) {
-  const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 20), sandMaterial);
+  const shore = new THREE.Mesh(new THREE.CircleGeometry(1, 24), sandMaterial);
   shore.rotation.x = -Math.PI / 2;
   shore.position.set(centerX, -0.065, centerZ);
-  shore.scale.set(radiusX + 0.16, radiusZ + 0.16, 1);
+  shore.scale.set(radiusX + 0.18, radiusZ + 0.18, 1);
   scene.add(shore);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 20), waterMaterial);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 24), waterMaterial);
   water.rotation.x = -Math.PI / 2;
   water.position.set(centerX, -0.04, centerZ);
   water.scale.set(radiusX, radiusZ, 1);
@@ -1013,7 +887,7 @@ function createRouteDots(THREE, scene, territories, positions) {
     }
   }
   const geometry = new THREE.BufferGeometry().setFromPoints(dots);
-  const material = new THREE.PointsMaterial({ color: '#9c865e', size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.35, depthWrite: false });
+  const material = new THREE.PointsMaterial({ color: '#b89f6d', size: 0.065, sizeAttenuation: true, transparent: true, opacity: 0.42, depthWrite: false });
   const routes = new THREE.Points(geometry, material);
   routes.renderOrder = 2;
   scene.add(routes);
@@ -1055,6 +929,8 @@ function mergeStaticMeshes(THREE, group, keepMeshes) {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(batch.uvs, 2));
     geometry.computeBoundingSphere();
     const mergedMesh = new THREE.Mesh(geometry, material);
+    mergedMesh.castShadow = true;
+    mergedMesh.receiveShadow = true;
     group.add(mergedMesh);
   }
 }
@@ -1084,7 +960,7 @@ function clipRegionToBisector(polygon, center, other) {
 function getTerritoryFillOpacity(owner) {
   if (owner === PLAYER_FACTION) return 0.16;
   if (owner === 'neutral') return 0.01;
-  return 0.10;
+  return 0.11;
 }
 
 function createTerritoryRegions(THREE, scene, territories, positions, config) {
@@ -1164,7 +1040,7 @@ function createTerritoryRegions(THREE, scene, territories, positions, config) {
     new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.48,
       depthWrite: false
     })
   );
@@ -1209,23 +1085,23 @@ function disposeTerritoryRegions(scene, regionBundle) {
 
 function createFortressSharedMaterials(THREE) {
   return {
-    stone: new THREE.MeshStandardMaterial({ color: '#b8b19c', roughness: 0.9, metalness: 0.05 }),
-    shadowStone: new THREE.MeshStandardMaterial({ color: '#6e6858', roughness: 0.96 }),
-    earthMound: new THREE.MeshStandardMaterial({ color: '#5f6f44', roughness: 0.98 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#8a623c', roughness: 0.88 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: '#4d3625', roughness: 0.92 }),
-    roofBasic: new THREE.MeshStandardMaterial({ color: '#6b4d3b', roughness: 0.76, metalness: 0.06 }),
-    roofRoyal: new THREE.MeshStandardMaterial({ color: '#c49446', roughness: 0.7, metalness: 0.35 }),
-    gold: new THREE.MeshStandardMaterial({ color: '#f0c465', roughness: 0.32, metalness: 0.72 }),
-    wheatGold: new THREE.MeshStandardMaterial({ color: '#d8b44c', roughness: 0.86 }),
-    torchMaterial: new THREE.MeshStandardMaterial({ color: '#ffcb57', emissive: '#ff6d24', emissiveIntensity: 1.9, roughness: 0.3 })
+    stone: new THREE.MeshStandardMaterial({ color: '#c4bca6', roughness: 0.85, metalness: 0.08 }),
+    shadowStone: new THREE.MeshStandardMaterial({ color: '#6b6556', roughness: 0.94 }),
+    earthMound: new THREE.MeshStandardMaterial({ color: '#5c6e42', roughness: 0.98 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#8f643c', roughness: 0.86 }),
+    darkWood: new THREE.MeshStandardMaterial({ color: '#4d3625', roughness: 0.9 }),
+    roofBasic: new THREE.MeshStandardMaterial({ color: '#7a4b36', roughness: 0.72, metalness: 0.1 }),
+    roofRoyal: new THREE.MeshStandardMaterial({ color: '#d49d42', roughness: 0.45, metalness: 0.48 }),
+    gold: new THREE.MeshStandardMaterial({ color: '#f7c95c', roughness: 0.28, metalness: 0.8 }),
+    wheatGold: new THREE.MeshStandardMaterial({ color: '#dfb848', roughness: 0.84 }),
+    torchMaterial: new THREE.MeshStandardMaterial({ color: '#ffd966', emissive: '#ff6d1f', emissiveIntensity: 2.4, roughness: 0.25 })
   };
 }
 
 function createFortress(THREE, owner, config, level = 1, sharedFortMats, factionFlagMaterial) {
   const group = new THREE.Group();
   const { stone, shadowStone, earthMound, wood, darkWood, gold, wheatGold, torchMaterial } = sharedFortMats;
-  const roof = level >= 5 ? sharedFortMats.roofRoyal : sharedFortMats.roofBasic;
+  const roof = level >= 4 ? sharedFortMats.roofRoyal : sharedFortMats.roofBasic;
   const flag = factionFlagMaterial;
   const body = new THREE.Group();
   const flagCloths = [];
@@ -1236,65 +1112,67 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
     mesh.rotation.y = rotationY;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
   };
-  const addBanner = (parent, x, y, z, width = 0.28, height = 0.17) => {
-    addMesh(parent, new THREE.CylinderGeometry(0.014, 0.021, height * 2.2, 5), shadowStone, x, y, z);
-    const cloth = addMesh(parent, new THREE.PlaneGeometry(width, height), flag, x + width * 0.36, y + height * 0.65, z);
+  const addBanner = (parent, x, y, z, width = 0.30, height = 0.18) => {
+    addMesh(parent, new THREE.CylinderGeometry(0.015, 0.022, height * 2.3, 6), shadowStone, x, y, z);
+    const cloth = addMesh(parent, new THREE.PlaneGeometry(width, height), flag, x + width * 0.38, y + height * 0.68, z);
     cloth.userData.wavePhase = x * 3 + z * 2;
     flagCloths.push(cloth);
   };
   const addTower = (parent, x, z, height, capMaterial = roof, flagged = false) => {
-    const tower = addMesh(parent, new THREE.CylinderGeometry(0.135, 0.175, height, 6), stone, x, 0.04 + height / 2, z);
+    const tower = addMesh(parent, new THREE.CylinderGeometry(0.145, 0.185, height, 8), stone, x, 0.04 + height / 2, z);
     tower.rotation.y = Math.PI / 8;
-    const capHeight = Math.max(0.24, height * 0.44);
-    addMesh(parent, new THREE.ConeGeometry(0.21, capHeight, 6), capMaterial, x, 0.04 + height + capHeight / 2 - 0.02, z);
-    if (flagged) addBanner(parent, x + 0.13, 0.04 + height + capHeight + 0.12, z, 0.26, 0.15);
+    const capHeight = Math.max(0.26, height * 0.46);
+    addMesh(parent, new THREE.ConeGeometry(0.22, capHeight, 8), capMaterial, x, 0.04 + height + capHeight / 2 - 0.02, z);
+    if (flagged) addBanner(parent, x + 0.14, 0.04 + height + capHeight + 0.12, z, 0.28, 0.16);
   };
 
   const foundation = new THREE.Group();
   body.add(foundation);
-  addMesh(foundation, new THREE.CylinderGeometry(0.56, 0.84, 0.05, 9), earthMound, 0, 0.012, 0);
-  addMesh(foundation, new THREE.BoxGeometry(0.76, 0.08, 0.68), shadowStone, 0, 0.03, 0, 0.08);
+  addMesh(foundation, new THREE.CylinderGeometry(0.62, 0.88, 0.06, 12), earthMound, 0, 0.015, 0);
+  addMesh(foundation, new THREE.BoxGeometry(0.82, 0.09, 0.74), shadowStone, 0, 0.035, 0, 0.08);
   mergeStaticMeshes(THREE, foundation, new Set());
 
   const barracks = new THREE.Group();
   body.add(barracks);
   if (level >= 2) {
-    barracks.position.set(-0.31, -0.06, 0.25);
-    barracks.scale.setScalar(0.68);
+    barracks.position.set(-0.32, -0.05, 0.26);
+    barracks.scale.setScalar(0.70);
   } else {
-    barracks.position.set(0, -0.06, 0);
+    barracks.position.set(0, -0.05, 0);
   }
-  addMesh(barracks, new THREE.BoxGeometry(0.74, 0.10, 0.64), shadowStone, 0, 0.08, 0);
-  addMesh(barracks, new THREE.BoxGeometry(0.55, 0.42, 0.48), wood, 0, 0.34, 0);
-  addMesh(barracks, new THREE.ConeGeometry(0.49, 0.34, 4), darkWood, 0, 0.71, 0, Math.PI / 4);
-  addMesh(barracks, new THREE.BoxGeometry(0.13, 0.20, 0.035), darkWood, 0, 0.21, 0.254);
-  addBanner(barracks, 0.35, 0.72, -0.12, 0.26, 0.16);
-  const barracksTorch = addMesh(barracks, new THREE.SphereGeometry(0.055, 5, 4), torchMaterial, 0.32, 0.32, 0.29);
+  addMesh(barracks, new THREE.BoxGeometry(0.76, 0.11, 0.66), shadowStone, 0, 0.08, 0);
+  addMesh(barracks, new THREE.BoxGeometry(0.56, 0.44, 0.50), wood, 0, 0.35, 0);
+  addMesh(barracks, new THREE.ConeGeometry(0.51, 0.36, 4), darkWood, 0, 0.73, 0, Math.PI / 4);
+  addMesh(barracks, new THREE.BoxGeometry(0.14, 0.22, 0.04), darkWood, 0, 0.22, 0.26);
+  addBanner(barracks, 0.36, 0.74, -0.12, 0.28, 0.17);
+  const barracksTorch = addMesh(barracks, new THREE.SphereGeometry(0.06, 6, 5), torchMaterial, 0.33, 0.33, 0.30);
   torches.push(barracksTorch);
   mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches]));
 
   const villageOutskirts = new THREE.Group();
   body.add(villageOutskirts);
-  addMesh(villageOutskirts, new THREE.BoxGeometry(0.24, 0.16, 0.20), wood, -0.64, 0.07, -0.28, 0.25);
-  addMesh(villageOutskirts, new THREE.ConeGeometry(0.20, 0.14, 4), darkWood, -0.64, 0.22, -0.28, Math.PI / 4 + 0.25);
-  addMesh(villageOutskirts, new THREE.BoxGeometry(0.32, 0.03, 0.22), wheatGold, -0.62, 0.015, 0.02, 0.15);
+  addMesh(villageOutskirts, new THREE.BoxGeometry(0.25, 0.17, 0.21), wood, -0.66, 0.08, -0.28, 0.25);
+  addMesh(villageOutskirts, new THREE.ConeGeometry(0.21, 0.15, 4), darkWood, -0.66, 0.23, -0.28, Math.PI / 4 + 0.25);
+  addMesh(villageOutskirts, new THREE.BoxGeometry(0.34, 0.035, 0.24), wheatGold, -0.64, 0.018, 0.02, 0.15);
   if (level >= 2) {
-    addMesh(villageOutskirts, new THREE.BoxGeometry(0.22, 0.15, 0.19), wood, 0.66, 0.07, 0.26, -0.3);
-    addMesh(villageOutskirts, new THREE.ConeGeometry(0.19, 0.13, 4), darkWood, 0.66, 0.21, 0.26, Math.PI / 4 - 0.3);
-    addMesh(villageOutskirts, new THREE.BoxGeometry(0.34, 0.03, 0.24), wheatGold, 0.64, 0.015, -0.04, -0.2);
+    addMesh(villageOutskirts, new THREE.BoxGeometry(0.24, 0.16, 0.20), wood, 0.68, 0.08, 0.26, -0.3);
+    addMesh(villageOutskirts, new THREE.ConeGeometry(0.20, 0.14, 4), darkWood, 0.68, 0.22, 0.26, Math.PI / 4 - 0.3);
+    addMesh(villageOutskirts, new THREE.BoxGeometry(0.36, 0.035, 0.25), wheatGold, 0.66, 0.018, -0.04, -0.2);
   }
   mergeStaticMeshes(THREE, villageOutskirts, new Set());
 
   if (level >= 2) {
     const keep = new THREE.Group();
     body.add(keep);
-    addMesh(keep, new THREE.BoxGeometry(0.64, 0.14, 0.68), shadowStone, 0.16, 0.09, -0.12);
-    addMesh(keep, new THREE.BoxGeometry(0.48, 0.84, 0.48), stone, 0.16, 0.56, -0.12);
-    addMesh(keep, new THREE.ConeGeometry(0.40, 0.36, 4), roof, 0.16, 1.15, -0.12, Math.PI / 4);
-    addBanner(keep, 0.43, 1.08, -0.24, 0.27, 0.17);
+    addMesh(keep, new THREE.BoxGeometry(0.66, 0.15, 0.70), shadowStone, 0.16, 0.09, -0.12);
+    addMesh(keep, new THREE.BoxGeometry(0.50, 0.88, 0.50), stone, 0.16, 0.58, -0.12);
+    addMesh(keep, new THREE.ConeGeometry(0.42, 0.38, 4), roof, 0.16, 1.19, -0.12, Math.PI / 4);
+    addBanner(keep, 0.44, 1.12, -0.24, 0.29, 0.18);
     mergeStaticMeshes(THREE, keep, new Set(flagCloths));
   }
 
@@ -1302,15 +1180,15 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     const walls = new THREE.Group();
     body.add(walls);
     const wallPieces = [
-      [new THREE.BoxGeometry(1.06, 0.28, 0.13), 0, 0.22, -0.58],
-      [new THREE.BoxGeometry(0.80, 0.28, 0.13), -0.13, 0.22, 0.58],
-      [new THREE.BoxGeometry(0.13, 0.28, 1.04), -0.58, 0.22, 0],
-      [new THREE.BoxGeometry(0.13, 0.28, 1.04), 0.58, 0.22, 0]
+      [new THREE.BoxGeometry(1.12, 0.30, 0.14), 0, 0.23, -0.60],
+      [new THREE.BoxGeometry(0.84, 0.30, 0.14), -0.14, 0.23, 0.60],
+      [new THREE.BoxGeometry(0.14, 0.30, 1.08), -0.60, 0.23, 0],
+      [new THREE.BoxGeometry(0.14, 0.30, 1.08), 0.60, 0.23, 0]
     ];
     for (const [geometry, x, y, z] of wallPieces) addMesh(walls, geometry, stone, x, y, z);
-    for (const x of [-0.58, 0.58]) {
-      for (const z of [-0.58, 0.58]) {
-        addTower(walls, x, z, 0.68, roof, x === 0.58 && z === -0.58);
+    for (const x of [-0.60, 0.60]) {
+      for (const z of [-0.60, 0.60]) {
+        addTower(walls, x, z, 0.72, roof, x === 0.60 && z === -0.60);
       }
     }
     mergeStaticMeshes(THREE, walls, new Set(flagCloths));
@@ -1319,19 +1197,19 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
   if (level >= 4) {
     const highKeep = new THREE.Group();
     body.add(highKeep);
-    addMesh(highKeep, new THREE.BoxGeometry(0.54, 0.14, 0.56), shadowStone, 0, 0.18, -0.08);
-    addMesh(highKeep, new THREE.BoxGeometry(0.40, 1.10, 0.40), stone, 0, 0.76, -0.08);
-    addMesh(highKeep, new THREE.ConeGeometry(0.38, 0.40, 4), roof, 0, 1.50, -0.08, Math.PI / 4);
-    addBanner(highKeep, 0.24, 1.56, -0.08, 0.29, 0.18);
+    addMesh(highKeep, new THREE.BoxGeometry(0.56, 0.15, 0.58), shadowStone, 0, 0.18, -0.08);
+    addMesh(highKeep, new THREE.BoxGeometry(0.42, 1.15, 0.42), stone, 0, 0.78, -0.08);
+    addMesh(highKeep, new THREE.ConeGeometry(0.40, 0.42, 4), roof, 0, 1.55, -0.08, Math.PI / 4);
+    addBanner(highKeep, 0.25, 1.60, -0.08, 0.31, 0.19);
     mergeStaticMeshes(THREE, highKeep, new Set(flagCloths));
   }
 
   if (level >= 5) {
     const royalAccents = new THREE.Group();
     body.add(royalAccents);
-    for (const [x, z] of [[-0.58, -0.58], [0.58, 0.58]]) addTower(royalAccents, x, z, 0.94, roof, true);
-    addMesh(royalAccents, new THREE.ConeGeometry(0.10, 0.28, 5), gold, 0, 1.84, -0.08);
-    addMesh(royalAccents, new THREE.SphereGeometry(0.07, 5, 4), gold, 0, 2.00, -0.08);
+    for (const [x, z] of [[-0.60, -0.60], [0.60, 0.60]]) addTower(royalAccents, x, z, 0.98, roof, true);
+    addMesh(royalAccents, new THREE.ConeGeometry(0.11, 0.30, 6), gold, 0, 1.88, -0.08);
+    addMesh(royalAccents, new THREE.SphereGeometry(0.075, 6, 5), gold, 0, 2.05, -0.08);
     mergeStaticMeshes(THREE, royalAccents, new Set(flagCloths));
   }
 
@@ -1342,11 +1220,11 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
 }
 
 /* ============================================================================
-- CẢNH QUAN 3D SỐNG ĐỘNG: RỪNG CÂY ĐUNG ĐƯA, HOA TÍM DẠI & ĐÁ TẢNG KHẮP BẢN ĐỒ
+- CẢNH QUAN 3D SỐNG ĐỘNG: RỪNG CÂY ĐA TẦNG, NÚI ĐÁ, MÂY TRÔI & CHIM BAY
 - ========================================================================== */
 function createLivingWorldProps(THREE, scene, territories) {
   const cityWorldPts = territories.map((c) => worldPosition(c));
-  const isNearCity = (x, z, minDist = 1.65) => {
+  const isNearCity = (x, z, minDist = 1.7) => {
     for (let i = 0; i < cityWorldPts.length; i += 1) {
       if (Math.hypot(x - cityWorldPts[i].x, z - cityWorldPts[i].z) < minDist) return true;
     }
@@ -1363,75 +1241,89 @@ function createLivingWorldProps(THREE, scene, territories) {
   const rockTransforms = [];
   const heatherTransforms = [];
 
-  for (let i = 0; i < 620; i += 1) {
+  for (let i = 0; i < 820; i += 1) {
     const angle = rand() * Math.PI * 2;
-    const radius = Math.sqrt(rand()) * 36.5;
+    const radius = Math.sqrt(rand()) * 37.5;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    if (isNearCity(x, z, 1.6)) continue;
+    if (isNearCity(x, z, 1.65)) continue;
 
     const kindRoll = rand();
-    if (kindRoll < 0.56) {
+    if (kindRoll < 0.62) {
       treeTransforms.push({
         x,
         z,
-        scale: 0.45 + rand() * 0.48,
+        scale: 0.48 + rand() * 0.56,
         rotY: rand() * Math.PI * 2,
         phase: rand() * Math.PI * 2
       });
-    } else if (kindRoll < 0.84) {
+    } else if (kindRoll < 0.85) {
       heatherTransforms.push({
         x,
         z,
-        scale: 0.5 + rand() * 0.65,
+        scale: 0.55 + rand() * 0.7,
         rotY: rand() * Math.PI * 2
       });
     } else {
       rockTransforms.push({
         x,
         z,
-        scaleX: 0.45 + rand() * 0.55,
-        scaleY: 0.30 + rand() * 0.35,
-        scaleZ: 0.45 + rand() * 0.55,
+        scaleX: 0.5 + rand() * 0.85,
+        scaleY: 0.35 + rand() * 0.65,
+        scaleZ: 0.5 + rand() * 0.85,
         rotY: rand() * Math.PI * 2
       });
     }
   }
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b472e', roughness: 0.95 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: '#33693b', roughness: 0.86 });
-  const heatherMat = new THREE.MeshStandardMaterial({ color: '#8a6ea8', roughness: 0.9 });
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#7f7c6e', roughness: 0.96 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b472e', roughness: 0.94 });
+  const canopyBotMat = new THREE.MeshStandardMaterial({ color: '#275931', roughness: 0.85 });
+  const canopyTopMat = new THREE.MeshStandardMaterial({ color: '#3f7d43', roughness: 0.82 });
+  const heatherMat = new THREE.MeshStandardMaterial({ color: '#8f72ad', roughness: 0.9 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#827e70', roughness: 0.95 });
 
-  const trunkGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.42, 5);
-  const canopyGeo = new THREE.ConeGeometry(0.34, 0.72, 6);
-  const heatherGeo = new THREE.DodecahedronGeometry(0.18, 0);
-  const rockGeo = new THREE.DodecahedronGeometry(0.24, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.05, 0.085, 0.45, 6);
+  const canopyBotGeo = new THREE.ConeGeometry(0.38, 0.62, 7);
+  const canopyTopGeo = new THREE.ConeGeometry(0.28, 0.52, 7);
+  const heatherGeo = new THREE.DodecahedronGeometry(0.19, 0);
+  const rockGeo = new THREE.DodecahedronGeometry(0.28, 1);
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeTransforms.length));
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeTransforms.length));
+  const canopyBotInst = new THREE.InstancedMesh(canopyBotGeo, canopyBotMat, Math.max(1, treeTransforms.length));
+  const canopyTopInst = new THREE.InstancedMesh(canopyTopGeo, canopyTopMat, Math.max(1, treeTransforms.length));
   const heatherInst = new THREE.InstancedMesh(heatherGeo, heatherMat, Math.max(1, heatherTransforms.length));
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, Math.max(1, rockTransforms.length));
 
+  trunkInst.castShadow = true;
+  canopyBotInst.castShadow = true;
+  canopyTopInst.castShadow = true;
+  rockInst.castShadow = true;
+  rockInst.receiveShadow = true;
+
   const dummy = new THREE.Object3D();
   treeTransforms.forEach((t, idx) => {
-    dummy.position.set(t.x, -0.12 + 0.21 * t.scale, t.z);
+    dummy.position.set(t.x, -0.12 + 0.22 * t.scale, t.z);
     dummy.rotation.set(0, t.rotY, 0);
     dummy.scale.setScalar(t.scale);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(t.x, -0.12 + 0.56 * t.scale, t.z);
+    dummy.position.set(t.x, -0.12 + 0.48 * t.scale, t.z);
     dummy.updateMatrix();
-    canopyInst.setMatrixAt(idx, dummy.matrix);
+    canopyBotInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(t.x, -0.12 + 0.78 * t.scale, t.z);
+    dummy.updateMatrix();
+    canopyTopInst.setMatrixAt(idx, dummy.matrix);
   });
   trunkInst.instanceMatrix.needsUpdate = true;
-  canopyInst.instanceMatrix.needsUpdate = true;
+  canopyBotInst.instanceMatrix.needsUpdate = true;
+  canopyTopInst.instanceMatrix.needsUpdate = true;
 
   heatherTransforms.forEach((h, idx) => {
     dummy.position.set(h.x, -0.11, h.z);
     dummy.rotation.set(0, h.rotY, 0);
-    dummy.scale.set(h.scale * 1.4, h.scale * 0.45, h.scale * 1.4);
+    dummy.scale.set(h.scale * 1.45, h.scale * 0.46, h.scale * 1.45);
     dummy.updateMatrix();
     heatherInst.setMatrixAt(idx, dummy.matrix);
   });
@@ -1446,36 +1338,69 @@ function createLivingWorldProps(THREE, scene, territories) {
   });
   rockInst.instanceMatrix.needsUpdate = true;
 
-  scene.add(trunkInst, canopyInst, heatherInst, rockInst);
+  // Mây trắng lững lờ trôi trên bầu trời
+  const cloudGroup = new THREE.Group();
+  const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.24, depthWrite: false });
+  const cloudGeo = new THREE.DodecahedronGeometry(1.4, 1);
+  const clouds = [];
+  for (let i = 0; i < 16; i += 1) {
+    const c = new THREE.Group();
+    const p1 = new THREE.Mesh(cloudGeo, cloudMat);
+    const p2 = new THREE.Mesh(cloudGeo, cloudMat);
+    p2.position.set(1.2, -0.1, 0.3);
+    p2.scale.setScalar(0.75);
+    const p3 = new THREE.Mesh(cloudGeo, cloudMat);
+    p3.position.set(-1.1, -0.15, -0.2);
+    p3.scale.setScalar(0.7);
+    c.add(p1, p2, p3);
+    c.scale.set(1.8 + rand() * 1.4, 0.35, 1.2 + rand() * 0.9);
+    const cx = (rand() - 0.5) * 76;
+    const cz = (rand() - 0.5) * 76;
+    c.position.set(cx, 7.5 + rand() * 3.5, cz);
+    cloudGroup.add(c);
+    clouds.push({ mesh: c, speed: 0.35 + rand() * 0.35 });
+  }
+
+  scene.add(trunkInst, canopyBotInst, canopyTopInst, heatherInst, rockInst, cloudGroup);
 
   return {
-    trunkInst,
-    canopyInst,
-    heatherInst,
-    rockInst,
-    treeTransforms,
-    updateWind(time) {
+    updateWind(time, dt = 0.016) {
       for (let i = 0; i < treeTransforms.length; i += 1) {
         const t = treeTransforms[i];
-        const sway = Math.sin(time * 1.85 + t.phase) * 0.055;
-        dummy.position.set(t.x + sway * 0.35, -0.12 + 0.56 * t.scale, t.z);
-        dummy.rotation.set(sway * 0.5, t.rotY, sway);
+        const sway = Math.sin(time * 1.9 + t.phase) * 0.055;
+        dummy.position.set(t.x + sway * 0.28, -0.12 + 0.48 * t.scale, t.z);
+        dummy.rotation.set(sway * 0.4, t.rotY, sway * 0.8);
         dummy.scale.setScalar(t.scale);
         dummy.updateMatrix();
-        canopyInst.setMatrixAt(i, dummy.matrix);
+        canopyBotInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(t.x + sway * 0.52, -0.12 + 0.78 * t.scale, t.z);
+        dummy.rotation.set(sway * 0.55, t.rotY, sway * 1.15);
+        dummy.updateMatrix();
+        canopyTopInst.setMatrixAt(i, dummy.matrix);
       }
-      canopyInst.instanceMatrix.needsUpdate = true;
+      canopyBotInst.instanceMatrix.needsUpdate = true;
+      canopyTopInst.instanceMatrix.needsUpdate = true;
+
+      for (const cl of clouds) {
+        cl.mesh.position.x += cl.speed * dt;
+        if (cl.mesh.position.x > 42) cl.mesh.position.x = -42;
+      }
     },
     dispose() {
-      scene.remove(trunkInst, canopyInst, heatherInst, rockInst);
+      scene.remove(trunkInst, canopyBotInst, canopyTopInst, heatherInst, rockInst, cloudGroup);
       trunkGeo.dispose();
-      canopyGeo.dispose();
+      canopyBotGeo.dispose();
+      canopyTopGeo.dispose();
       heatherGeo.dispose();
       rockGeo.dispose();
+      cloudGeo.dispose();
       trunkMat.dispose();
-      canopyMat.dispose();
+      canopyBotMat.dispose();
+      canopyTopMat.dispose();
       heatherMat.dispose();
       rockMat.dispose();
+      cloudMat.dispose();
     }
   };
 }
@@ -1487,9 +1412,7 @@ function disposeObjectTree(root, sharedMaterialsSet = null) {
     if (object.geometry) geometries.add(object.geometry);
     const assigned = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
     for (const material of assigned) {
-      if (!sharedMaterialsSet || !sharedMaterialsSet.has(material)) {
-        materials.add(material);
-      }
+      if (!sharedMaterialsSet || !sharedMaterialsSet.has(material)) materials.add(material);
     }
   });
   for (const geometry of geometries) geometry.dispose();
@@ -1498,29 +1421,33 @@ function disposeObjectTree(root, sharedMaterialsSet = null) {
 
 function createTree(THREE, materials) {
   const tree = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.58, 5), materials.trunk);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.58, 6), materials.trunk);
   trunk.position.y = 0.31;
+  trunk.castShadow = true;
   tree.add(trunk);
-  const lower = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.75, 5), materials.leaves);
+  const lower = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.75, 6), materials.leaves);
   lower.position.y = 0.77;
+  lower.castShadow = true;
   tree.add(lower);
-  const upper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 5), materials.leavesLight);
+  const upper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.64, 6), materials.leavesLight);
   upper.position.y = 1.18;
+  upper.castShadow = true;
   tree.add(upper);
   return tree;
 }
 
 function createDeer(THREE, materials) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 6, 5), materials.animal);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 7, 6), materials.animal);
   body.scale.set(1.35, 0.72, 0.74);
   body.position.y = 0.48;
+  body.castShadow = true;
   group.add(body);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.38, 5), materials.animal);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.38, 6), materials.animal);
   neck.position.set(0.25, 0.66, 0);
   neck.rotation.z = -0.38;
   group.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 5, 4), materials.animalLight);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), materials.animalLight);
   head.position.set(0.39, 0.82, 0);
   group.add(head);
   return group;
@@ -1528,7 +1455,7 @@ function createDeer(THREE, materials) {
 
 function createFarmField(THREE, materials) {
   const field = new THREE.Group();
-  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.7, 10), new THREE.MeshStandardMaterial({ color: '#765b3d', roughness: 1 }));
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.7, 12), new THREE.MeshStandardMaterial({ color: '#765b3d', roughness: 1 }));
   soil.rotation.x = -Math.PI / 2;
   soil.position.y = 0.012;
   soil.scale.set(0.95, 0.62, 1);
@@ -1554,7 +1481,6 @@ function createFarmField(THREE, materials) {
   stem.instanceMatrix.needsUpdate = true;
   leaf.instanceMatrix.needsUpdate = true;
   field.add(stem, leaf);
-  field.userData.crops = [stem, leaf];
   return field;
 }
 
@@ -1577,7 +1503,6 @@ function createUnitGeometryCache(THREE) {
     axeHead: new THREE.BoxGeometry(0.16, 0.09, 0.026),
     hoeShaft: new THREE.CylinderGeometry(0.015, 0.02, 0.5, 4),
     hoeBlade: new THREE.BoxGeometry(0.17, 0.045, 0.032),
-
     horseBarrel: new THREE.CylinderGeometry(0.21, 0.22, 0.56, 6),
     horseChest: new THREE.SphereGeometry(0.225, 6, 5),
     horseRump: new THREE.SphereGeometry(0.22, 6, 5),
@@ -1724,8 +1649,6 @@ function createSoldier(THREE, materials, toolType = 'spear', barracksLevel = 1, 
   soldier.userData.tool = rightArmGroup;
   soldier.userData.leftLeg = leftLeg;
   soldier.userData.rightLeg = rightLeg;
-  soldier.userData.leftArm = leftArmGroup;
-  soldier.userData.rightArm = rightArmGroup;
   soldier.userData.cape = cape;
   return soldier;
 }
@@ -1787,7 +1710,6 @@ function createHorse(THREE, materials, armored = false, barracksLevel = 3, unitG
   horse.add(rider);
 
   horse.userData.legs = legs;
-  horse.userData.tail = tail;
   horse.userData.rider = rider;
   return horse;
 }
@@ -1853,7 +1775,7 @@ function createHud(root, mode) {
         <div class="vc-bottom-info">
           <div class="vc-cityname" data-sel-name>Vạn An · Cấp 1</div>
           <div class="vc-citystats" data-sel-stats>Quân: 250 · Thủ: 70</div>
-          <div class="vc-status" data-status>Chạm thành bất kỳ để điều binh, do thám hoặc vào nội thành.</div>
+          <div class="vc-status" data-status>Kéo bản đồ để di chuyển · Lăn chuột/chụm ngón để thu phóng · Chạm thành để điều binh.</div>
         </div>
         <div class="vc-bottom-btns">
           <button type="button" class="vc-enter-main-btn gather" data-act="gather-main" title="Gom quân từ các thành đồng minh về thành đang chọn">📣 GOM QUÂN</button>
@@ -1948,8 +1870,8 @@ function createHud(root, mode) {
           <small>Lính tuần canh tự động nghênh chiến khi địch áp sát tường thành.</small>
         </div>
         <div class="vc-guard-actions">
-          <button type="button" data-act="in-guard-add">+10 Tuần canh</button>
-          <button type="button" data-act="in-guard-sub">-10 Thu về</button>
+          <button type="button" class="vc-guard-btn" data-act="in-guard-add">+10 Tuần canh</button>
+          <button type="button" class="vc-guard-btn" data-act="in-guard-sub">-10 Thu về</button>
         </div>
       </div>
 
@@ -2041,7 +1963,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   const onAction = typeof opts.onAction === 'function' ? opts.onAction : null;
 
   if (!root || !THREE || !state) {
-    console.error('createMapRenderer args:', { arg1, arg2, arg3, arg4, hasWindowThree: Boolean(window.THREE) });
     throw new Error('createMapRenderer requires { root, THREE, state }.');
   }
 
@@ -2067,39 +1988,57 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initialW, initialH);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab';
   root.insertBefore(renderer.domElement, hud);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#183c52');
-  scene.fog = new THREE.FogExp2('#1c4459', 0.0052);
+  scene.background = new THREE.Color('#133447');
+  scene.fog = new THREE.FogExp2('#194257', 0.0046);
 
-  const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.5, 220);
+  const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.5, 240);
 
-  const ambientLight = new THREE.AmbientLight('#f4f2e6', 1.45);
-  scene.add(ambientLight);
-  const sunLight = new THREE.DirectionalLight('#fff4d8', 1.65);
-  sunLight.position.set(26, 44, 24);
+  // Hệ thống ánh sáng điện ảnh 3 nguồn + đổ bóng mặt trời
+  const hemiLight = new THREE.HemisphereLight('#fff8e6', '#284a36', 0.95);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight('#fff0cf', 2.05);
+  sunLight.position.set(28, 46, 26);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 5;
+  sunLight.shadow.camera.far = 130;
+  const d = 44;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0005;
   scene.add(sunLight);
-  const rimLight = new THREE.DirectionalLight('#9fd4f5', 0.45);
-  rimLight.position.set(-24, 18, -28);
+
+  const rimLight = new THREE.DirectionalLight('#8cd0ff', 0.55);
+  rimLight.position.set(-28, 22, -30);
   scene.add(rimLight);
 
   /* ============================================================================
-- ĐỊA HÌNH ĐẢO LỤC ĐỊA PHONG CÁCH AGE OF EMPIRES IV
+- ĐỊA HÌNH ĐẢO LỤC ĐỊA & MẶT BIỂN GỢN SÓNG
 - ========================================================================== */
-  const seaMat = new THREE.MeshBasicMaterial({ color: '#183c52' });
-  const shallowMat = new THREE.MeshBasicMaterial({ color: '#265c72' });
-  const sandMat = new THREE.MeshBasicMaterial({ color: '#c2ae7c' });
-  let terrainTex = createFallbackTerrainTexture(THREE, state.territories);
-  const landMat = new THREE.MeshStandardMaterial({ map: terrainTex, roughness: 0.94, metalness: 0.02 });
+  const seaMat = new THREE.MeshStandardMaterial({ color: '#14384c', roughness: 0.35, metalness: 0.25 });
+  const shallowMat = new THREE.MeshStandardMaterial({ color: '#246078', roughness: 0.4, metalness: 0.15 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: '#cbb682', roughness: 0.92 });
+  const terrainTex = createDetailedTerrainTexture(THREE, state.territories);
+  const landMat = new THREE.MeshStandardMaterial({ map: terrainTex, roughness: 0.88, metalness: 0.04 });
 
-  createIslandLayer(THREE, scene, { radiusX: 46.5, radiusZ: 46.2, y: -0.22, phase: 0.1, material: seaMat });
-  createIslandLayer(THREE, scene, { radiusX: 43.2, radiusZ: 42.9, y: -0.18, phase: 0.2, material: shallowMat });
-  createIslandLayer(THREE, scene, { radiusX: 41.3, radiusZ: 41.0, y: -0.15, phase: 0.26, material: sandMat });
-  createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.12, phase: 0.3, material: landMat });
+  createIslandLayer(THREE, scene, { radiusX: 48.0, radiusZ: 47.6, y: -0.22, phase: 0.1, material: seaMat });
+  const shallowLayer = createIslandLayer(THREE, scene, { radiusX: 43.4, radiusZ: 43.0, y: -0.18, phase: 0.2, material: shallowMat });
+  createIslandLayer(THREE, scene, { radiusX: 41.4, radiusZ: 41.1, y: -0.15, phase: 0.26, material: sandMat, receiveShadow: true });
+  createIslandLayer(THREE, scene, { radiusX: 40.1, radiusZ: 39.9, y: -0.12, phase: 0.3, material: landMat, receiveShadow: true });
 
-  const lakeWaterMat = new THREE.MeshBasicMaterial({ color: '#2b6f8a' });
+  const lakeWaterMat = new THREE.MeshStandardMaterial({ color: '#266d8a', roughness: 0.25, metalness: 0.3 });
   createLake(THREE, scene, -13.5, -9.2, 2.3, 1.6, sandMat, lakeWaterMat);
   createLake(THREE, scene, 15.8, 11.4, 2.6, 1.8, sandMat, lakeWaterMat);
   createLake(THREE, scene, -9.4, 17.2, 1.9, 1.4, sandMat, lakeWaterMat);
@@ -2111,11 +2050,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
   let routeDots = createRouteDots(THREE, scene, state.territories, cityPositions);
   let regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
-  let livingProps = createLivingWorldProps(THREE, scene, state.territories);
+  const livingProps = createLivingWorldProps(THREE, scene, state.territories);
 
   const sharedFortMats = createFortressSharedMaterials(THREE);
   const groundBlendMat = createFortressGroundBlend(THREE);
-  const groundBlendGeo = new THREE.CircleGeometry(1.18, 20);
+  const groundBlendGeo = new THREE.CircleGeometry(1.24, 24);
   const unitGeo = createUnitGeometryCache(THREE);
 
   const unitMats = {
@@ -2162,13 +2101,13 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     const tint = ownerColor(owner, config);
     const key = `${owner}_${tint}`;
     if (!factionFlagMaterials.has(key)) {
-      factionFlagMaterials.set(key, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.65, side: THREE.DoubleSide }));
+      factionFlagMaterials.set(key, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.6, side: THREE.DoubleSide }));
     }
     return factionFlagMaterials.get(key);
   }
 
   /* ============================================================================
-- KHỞI TẠO CÁC BÃI TÀI NGUYÊN 3D (RỪNG CÂY, BÃI SĂN, RUỘNG LÚA)
+- CÁC BÃI TÀI NGUYÊN 3D
 - ========================================================================== */
   const siteVisuals = new Map();
   function buildResourceSites() {
@@ -2213,17 +2152,17 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   buildResourceSites();
 
   /* ============================================================================
-- KHỞI TẠO 81 THÀNH TRÌ HÒA VÀO ĐỊA HÌNH + LÍNH TUẦN TRA + NHÃN TÊN
+- 81 THÀNH TRÌ + VÒNG SÁNG CHỌN + LÍNH TUẦN TRA
 - ========================================================================== */
   const cityVisuals = new Map();
   const selectIndicatorMat = new THREE.MeshBasicMaterial({
     color: '#ffe89e',
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.8,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const selectIndicatorGeo = new THREE.RingGeometry(0.86, 0.98, 28);
+  const selectIndicatorGeo = new THREE.RingGeometry(0.90, 1.04, 32);
 
   function buildCityVisuals() {
     for (const vis of cityVisuals.values()) {
@@ -2248,7 +2187,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       const selectRing = new THREE.Mesh(selectIndicatorGeo, selectIndicatorMat);
       selectRing.rotation.x = -Math.PI / 2;
-      selectRing.position.y = 0.02;
+      selectRing.position.y = 0.022;
       selectRing.visible = false;
       rootGroup.add(selectRing);
 
@@ -2258,23 +2197,22 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       const patrolGroup = new THREE.Group();
       const guard1 = createSoldier(THREE, unitMats, 'spear', city.barracksLevel || 1, unitGeo, sharedSkinMats);
-      guard1.scale.setScalar(0.56);
-      guard1.position.set(0.68, 0, 0.42);
+      guard1.scale.setScalar(0.58);
+      guard1.position.set(0.72, 0, 0.44);
       const guard2 = createSoldier(THREE, unitMats, 'spear', city.barracksLevel || 1, unitGeo, sharedSkinMats);
-      guard2.scale.setScalar(0.56);
-      guard2.position.set(-0.68, 0, -0.38);
+      guard2.scale.setScalar(0.58);
+      guard2.position.set(-0.72, 0, -0.40);
       patrolGroup.add(guard1, guard2);
       rootGroup.add(patrolGroup);
 
-      const label = makeRoundedLabel(THREE, 210, 68);
-      label.sprite.position.set(0, 1.65, 0);
-      label.sprite.scale.set(1.95, 0.63, 1);
+      const label = makeRoundedLabel(THREE, 220, 72);
+      label.sprite.position.set(0, 1.72, 0);
+      label.sprite.scale.set(2.05, 0.67, 1);
       rootGroup.add(label.sprite);
 
       scene.add(rootGroup);
       cityVisuals.set(city.id, {
         root: rootGroup,
-        courtyard,
         selectRing,
         fortress,
         patrolGroup,
@@ -2282,7 +2220,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         label,
         owner: city.owner,
         visualTier,
-        barracksTier: Math.min(4, city.barracksLevel || 1),
         phase: Math.random() * Math.PI * 2
       });
     }
@@ -2290,7 +2227,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   buildCityVisuals();
 
   /* ============================================================================
-- SƯƠNG MÙ CHIẾN TRANH (FOG OF WAR / SCOUTING) & TRẠNG THÁI CHƠI
+- TRẠNG THÁI CHƠI, DO THÁM & GOM QUÂN
 - ========================================================================== */
   const scoutedTimers = new Map();
   let modalCityId = null;
@@ -2305,8 +2242,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function isCityScouted(city) {
     if (!city) return false;
     if (city.owner === PLAYER_FACTION) return true;
-    const expire = scoutedTimers.get(city.id) || 0;
-    if (expire > performance.now()) return true;
+    if ((scoutedTimers.get(city.id) || 0) > performance.now()) return true;
     for (const c of state.territories) {
       if (c.owner === PLAYER_FACTION && Array.isArray(c.neighbors) && c.neighbors.includes(city.id)) return true;
     }
@@ -2326,9 +2262,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     hud.querySelector('[data-status]').textContent = text;
   }
 
-  /* ============================================================================
-- GOM QUÂN TỪ CÁC THÀNH ĐỒNG MINH VỀ THÀNH ĐÍCH
-- ========================================================================== */
   function gatherTroopsToCity(targetCityId) {
     if (state.winner) return;
     const target = getTerritory(state, targetCityId || state.selectedSource);
@@ -2343,15 +2276,9 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       && Math.floor(c.units) > MIN_GARRISON_KEEP
       && Math.hypot(c.x - target.x, c.y - target.y) <= GATHER_RADIUS_MAP_UNITS
     ));
-
     if (donors.length === 0) {
-      donors = state.territories.filter((c) => (
-        c.owner === PLAYER_FACTION
-        && c.id !== target.id
-        && Math.floor(c.units) > MIN_GARRISON_KEEP
-      ));
+      donors = state.territories.filter((c) => c.owner === PLAYER_FACTION && c.id !== target.id && Math.floor(c.units) > MIN_GARRISON_KEEP);
     }
-
     if (donors.length === 0) {
       const msg = `Các thành đồng minh đều đang giữ mức tối thiểu (${MIN_GARRISON_KEEP} lính).`;
       setBottomStatus(msg);
@@ -2361,7 +2288,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
     let totalGathered = 0;
     let citiesCount = 0;
-
     for (const donor of donors) {
       const surplus = Math.floor(donor.units - MIN_GARRISON_KEEP);
       if (surplus < 1) continue;
@@ -2370,9 +2296,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       donor.units -= sendCount;
       donor._prevUnits = donor.units;
-
       const dist = Math.hypot(target.x - donor.x, target.y - donor.y);
-      const march = {
+      state.marches.push({
         id: state.nextMarchId++,
         sourceId: donor.id,
         targetId: target.id,
@@ -2384,17 +2309,12 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         duration: getMarchDuration(sendCount, dist),
         isReinforcement: true,
         selectionAtLaunch: state.selectedSource
-      };
-      state.marches.push(march);
+      });
       totalGathered += sendCount;
       citiesCount += 1;
     }
 
-    if (totalGathered <= 0) {
-      setBottomStatus('Chưa đủ quân dự bị tại các thành lân cận.');
-      return;
-    }
-
+    if (totalGathered <= 0) return;
     soundEngine.unlock();
     soundEngine.playMarchHorn();
     const msg = `Đang gom +${totalGathered} quân từ ${citiesCount} thành về ${target.name}!`;
@@ -2405,9 +2325,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     syncHud();
   }
 
-  /* ============================================================================
-- CÂN BẰNG KINH TẾ & TRẦN QUÂN SỐ (BẢO TOÀN 100% QUÂN GOM & VIỆN BINH)
-- ========================================================================== */
   function enforceBalancedEconomyAndCaps(dt) {
     const troopCap = getFactionTotalTroopCap(state, PLAYER_FACTION);
     const goldCap = getFactionTotalGoldCap(state, PLAYER_FACTION);
@@ -2426,9 +2343,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       const delta = city.units - city._prevUnits;
       if (delta > 0) {
         const credited = Math.min(delta, city._reinforceCredit || 0);
-        if (credited > 0) {
-          city._reinforceCredit = Math.max(0, (city._reinforceCredit || 0) - credited);
-        }
+        if (credited > 0) city._reinforceCredit = Math.max(0, (city._reinforceCredit || 0) - credited);
         const naturalGain = delta - credited;
         if (naturalGain > 0 && city.owner === PLAYER_FACTION) {
           const cityCap = getCityTroopCap(city);
@@ -2436,8 +2351,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
           if (preNaturalUnits >= cityCap || totalPlayerTroops >= troopCap) {
             city.units = preNaturalUnits;
           } else {
-            const allowedNatural = Math.min(naturalGain, cityCap - preNaturalUnits);
-            city.units = preNaturalUnits + allowedNatural;
+            city.units = preNaturalUnits + Math.min(naturalGain, cityCap - preNaturalUnits);
           }
         }
       }
@@ -2446,7 +2360,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-- HIỂN THỊ ĐỘI QUÂN HÀNH QUÂN & NÔNG DÂN 3D TRÊN BẢN ĐỒ
+- HIỂN THỊ QUÂN HÀNH QUÂN & NÔNG DÂN 3D
 - ========================================================================== */
   const marchVisuals = new Map();
   const workerVisuals = new Map();
@@ -2465,12 +2379,12 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         const unitMesh = isCav
           ? createHorse(THREE, unitMats, march.unitClass === 'knights', bLvl, unitGeo, sharedSkinMats)
           : createSoldier(THREE, unitMats, 'spear', bLvl, unitGeo, sharedSkinMats);
-        unitMesh.scale.setScalar(isCav ? 0.62 : 0.72);
+        unitMesh.scale.setScalar(isCav ? 0.65 : 0.75);
         group.add(unitMesh);
 
-        const badge = makeRoundedLabel(THREE, 128, 44);
-        badge.sprite.position.set(0, 1.15, 0);
-        badge.sprite.scale.set(1.15, 0.4, 1);
+        const badge = makeRoundedLabel(THREE, 134, 46);
+        badge.sprite.position.set(0, 1.2, 0);
+        badge.sprite.scale.set(1.2, 0.42, 1);
         const tint = march.isReinforcement ? '#38bdf8' : ownerColor(march.factionId, config);
         paintLabel(badge, march.isReinforcement ? 'Viện binh' : 'Hành quân', `${march.troops} quân`, tint);
         group.add(badge.sprite);
@@ -2481,15 +2395,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       }
 
       const t = Math.max(0, Math.min(1, march.elapsed / Math.max(0.05, march.duration)));
-      const x = fromPos.x + (toPos.x - fromPos.x) * t;
-      const z = fromPos.z + (toPos.z - fromPos.z) * t;
-      vis.group.position.set(x, -0.10, z);
+      vis.group.position.set(fromPos.x + (toPos.x - fromPos.x) * t, -0.10, fromPos.z + (toPos.z - fromPos.z) * t);
       vis.unitMesh.rotation.y = Math.atan2(toPos.x - fromPos.x, toPos.z - fromPos.z);
 
       if (vis.isCav && vis.unitMesh.userData.legs) {
-        for (const leg of vis.unitMesh.userData.legs) {
-          leg.rotation.x = Math.sin(time * 14 + leg.userData.phase) * 0.55;
-        }
+        for (const leg of vis.unitMesh.userData.legs) leg.rotation.x = Math.sin(time * 14 + leg.userData.phase) * 0.55;
       } else if (vis.unitMesh.userData.leftLeg) {
         const swing = Math.sin(time * 13) * 0.5;
         vis.unitMesh.userData.leftLeg.rotation.x = swing;
@@ -2513,7 +2423,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       if (!vis) {
         const tool = team.type === 'wood' ? 'axe' : team.type === 'farm' ? 'hoe' : 'spear';
         const mesh = createSoldier(THREE, unitMats, tool, 1, unitGeo, sharedSkinMats);
-        mesh.scale.setScalar(0.62);
+        mesh.scale.setScalar(0.64);
         scene.add(mesh);
         vis = { mesh };
         workerVisuals.set(team.id, vis);
@@ -2549,9 +2459,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     }
   }
 
-  /* ============================================================================
-- CẬP NHẬT NHÃN, CỜ THÀNH & CHỦ SỞ HỮU CÁC THÀNH TRÌ
-- ========================================================================== */
   function syncCities(time) {
     for (const city of state.territories) {
       const vis = cityVisuals.get(city.id);
@@ -2573,15 +2480,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       const isSelected = state.selectedSource === city.id || modalCityId === city.id;
       vis.selectRing.visible = isSelected;
-      if (isSelected) {
-        vis.selectRing.material.opacity = 0.55 + Math.sin(time * 4) * 0.2;
-      }
+      if (isSelected) vis.selectRing.material.opacity = 0.6 + Math.sin(time * 4.5) * 0.25;
 
       const cloths = vis.fortress.userData.flagCloths || [];
-      for (const cloth of cloths) {
-        cloth.rotation.y = Math.sin(time * 4.2 + (cloth.userData.wavePhase || 0)) * 0.24;
-      }
-      vis.patrolGroup.rotation.y = time * 0.35 + vis.phase;
+      for (const cloth of cloths) cloth.rotation.y = Math.sin(time * 4.2 + (cloth.userData.wavePhase || 0)) * 0.26;
+      vis.patrolGroup.rotation.y = time * 0.38 + vis.phase;
       for (const g of vis.guards) {
         if (g.userData.leftLeg) {
           const s = Math.sin(time * 6 + vis.phase) * 0.35;
@@ -2776,9 +2679,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     hud.querySelector('[data-deploy]').classList.remove('show');
   }
 
-  /* ============================================================================
-- GIAO DIỆN NỘI THÀNH (TRỒNG TRỌT C1–10, TRẠI LÍNH, THANH TRƯỢT VẬT TƯ 1–60)
-- ========================================================================== */
   function openCityInterior(cityId) {
     const city = getTerritory(state, cityId);
     if (!city || city.owner !== PLAYER_FACTION) return;
@@ -3037,9 +2937,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     state.workerTeams = (state.workerTeams || []).filter((t) => t.status !== 'returned');
   }
 
-  /* ============================================================================
-- ĐỒNG BỘ HUD, BẢNG XẾP HẠNG & LƯU / TẢI GAME
-- ========================================================================== */
   function renderScoreboard() {
     const factions = [PLAYER_FACTION, ...BOT_FACTIONS].map((fId) => ({
       id: fId,
@@ -3149,9 +3046,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     lastBotActionRef = null;
     winnerAnnounced = false;
     hud.querySelector('[data-victory]').classList.remove('show');
-    for (const c of state.territories) {
-      c._prevUnits = c.units;
-    }
+    for (const c of state.territories) c._prevUnits = c.units;
     buildResourceSites();
     buildCityVisuals();
     disposeTerritoryRegions(scene, regionBundle);
@@ -3163,11 +3058,10 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
   function saveGameToStorage() {
     try {
-      const payload = JSON.stringify(state);
-      window.localStorage.setItem('vtck_save_v1', payload);
+      window.localStorage.setItem('vtck_save_v1', JSON.stringify(state));
       showToast('Đã lưu tiến trình!', 'Bản đồ, quân số và tài nguyên đã được lưu an toàn.', 'win', '💾');
       setBottomStatus('💾 Đã lưu trận đấu vào bộ nhớ trình duyệt.');
-    } catch (err) {
+    } catch {
       showToast('Lỗi lưu trận', 'Không thể ghi dữ liệu vào trình duyệt.', 'lose', '⚠️');
     }
   }
@@ -3185,13 +3079,13 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       setState(state);
       showToast('Đã tải trận đấu!', 'Khôi phục toàn bộ thành trì và đại quân thành công.', 'win', '📂');
       setBottomStatus('📂 Đã tải lại trận đấu đã lưu.');
-    } catch (err) {
+    } catch {
       showToast('Lỗi tải trận', 'Dữ liệu lưu không hợp lệ.', 'lose', '⚠️');
     }
   }
 
   /* ============================================================================
-- XỬ LÝ SỰ KIỆN NÚT BẤM HUD
+- SỰ KIỆN NÚT BẤM HUD
 - ========================================================================== */
   hud.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-act]');
@@ -3381,7 +3275,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   });
 
   /* ============================================================================
-- ĐIỀU KHIỂN CAMERA MƯỢT (CON LĂN CHUỘT, KÉO BẢN ĐỒ & VUỐT ZOOM 2 NGÓN TAY)
+- ĐIỀU KHIỂN CAMERA MƯỢT (CHUỘT, BÀN PHÍM WASD/MŨI TÊN & CẢM ỨNG 2 NGÓN)
 - ========================================================================== */
   const startHomeCity = getTerritory(state, state.selectedSource) || state.territories.find((c) => c.owner === PLAYER_FACTION);
   const startHomePos = startHomeCity ? worldPosition(startHomeCity) : { x: 0, z: 0 };
@@ -3406,9 +3300,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   let draggingCityId = null;
   let pinchStartDist = 0;
   let pinchStartZoom = 16;
+  const pressedKeys = new Set();
 
   function screenToWorldGround(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return new THREE.Vector3(panX, -0.11, panZ);
     pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
@@ -3420,7 +3316,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function pickCityAt(clientX, clientY) {
     const worldPt = screenToWorldGround(clientX, clientY);
     let nearest = null;
-    let bestDist = 1.35;
+    let bestDist = 1.45;
     for (const city of state.territories) {
       const pos = cityPositions.get(city.id);
       if (!pos) continue;
@@ -3435,7 +3331,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
   const onWheel = (e) => {
     e.preventDefault();
-    const factor = e.deltaY > 0 ? 1.1 : 0.9;
+    const factor = e.deltaY > 0 ? 1.12 : 0.89;
     targetZoom = Math.max(7.5, Math.min(46, targetZoom * factor));
   };
 
@@ -3448,6 +3344,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     dragStartY = e.clientY;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
+    renderer.domElement.style.cursor = 'grabbing';
     if (mode === 'edit') {
       const hitCity = pickCityAt(e.clientX, e.clientY);
       draggingCityId = hitCity ? hitCity.id : null;
@@ -3461,7 +3358,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
 
-    if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 8) {
+    if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 7) {
       dragMoved = true;
     }
 
@@ -3476,14 +3373,15 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       return;
     }
 
-    const panSpeed = zoom * 0.0018;
-    targetPanX = Math.max(-35, Math.min(35, targetPanX - dx * panSpeed));
-    targetPanZ = Math.max(-35, Math.min(35, targetPanZ - dy * panSpeed));
+    const panSpeed = zoom * 0.0021;
+    targetPanX = Math.max(-36, Math.min(36, targetPanX - dx * panSpeed));
+    targetPanZ = Math.max(-36, Math.min(36, targetPanZ - dy * panSpeed));
   };
 
   const onPointerUp = (e) => {
     if (!isDragging) return;
     isDragging = false;
+    renderer.domElement.style.cursor = 'grab';
     if (mode === 'edit' && draggingCityId && dragMoved) {
       draggingCityId = null;
       disposeTerritoryRegions(scene, regionBundle);
@@ -3496,9 +3394,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     draggingCityId = null;
     if (!dragMoved) {
       const clickedCity = pickCityAt(e.clientX, e.clientY);
-      if (clickedCity) {
-        openCityModal(clickedCity.id);
-      }
+      if (clickedCity) openCityModal(clickedCity.id);
     }
   };
 
@@ -3529,6 +3425,9 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     pinchStartDist = 0;
   };
 
+  const onKeyDown = (e) => pressedKeys.add(e.code);
+  const onKeyUp = (e) => pressedKeys.delete(e.code);
+
   const canvasEl = renderer.domElement;
   canvasEl.addEventListener('wheel', onWheel, { passive: false });
   canvasEl.addEventListener('pointerdown', onPointerDown);
@@ -3537,6 +3436,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   canvasEl.addEventListener('touchstart', onTouchStart, { passive: true });
   canvasEl.addEventListener('touchmove', onTouchMove, { passive: false });
   canvasEl.addEventListener('touchend', onTouchEnd);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
 
   function resize() {
     const w = Math.max(1, root.clientWidth || GAME_WIDTH);
@@ -3550,35 +3451,35 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   if (resizeObserver && root instanceof Element) resizeObserver.observe(root);
 
   /* ============================================================================
-- VÒNG LẶP CẬP NHẬT KHUNG HÌNH & RENDER 3D
+- VÒNG LẶP RENDER TỰ ĐỘNG 60FPS + ĐỒNG BỘ EXTERNAL UPDATE
 - ========================================================================== */
   let elapsedClock = 0;
-  function update(argA = 0.016, argB = undefined) {
-    let dt = 0.016;
-    if (argA && typeof argA === 'object' && (Array.isArray(argA.territories) || Array.isArray(argA.cities))) {
-      if (argA !== state) {
-        setState(argA);
-      }
-      dt = argB !== undefined ? argB : 0.016;
-    } else {
-      dt = argA;
-    }
-    const safeDt = Math.min(0.11, Math.max(0, Number(dt) || 0.016));
+  let lastExternalUpdateTime = 0;
+  let rafId = 0;
+  let destroyed = false;
+
+  function renderFrame(safeDt) {
     elapsedClock += safeDt;
 
-    processCustomWorkerTeams(safeDt);
-    enforceBalancedEconomyAndCaps(safeDt);
+    // Di chuyển camera bằng bàn phím WASD hoặc phím mũi tên
+    const keySpeed = zoom * 0.95 * safeDt;
+    if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) targetPanZ = Math.max(-36, targetPanZ - keySpeed);
+    if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) targetPanZ = Math.min(36, targetPanZ + keySpeed);
+    if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) targetPanX = Math.max(-36, targetPanX - keySpeed);
+    if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) targetPanX = Math.min(36, targetPanX + keySpeed);
+
+    // Sóng nước ven bờ nhấp nhô nhẹ
+    shallowLayer.position.y = -0.18 + Math.sin(elapsedClock * 1.4) * 0.012;
 
     if (toastTimer > 0) {
       toastTimer -= safeDt;
-      if (toastTimer <= 0) {
-        hud.querySelector('[data-toast]').classList.remove('show');
-      }
+      if (toastTimer <= 0) hud.querySelector('[data-toast]').classList.remove('show');
     }
 
-    panX += (targetPanX - panX) * Math.min(1, safeDt * 12);
-    panZ += (targetPanZ - panZ) * Math.min(1, safeDt * 12);
-    zoom += (targetZoom - zoom) * Math.min(1, safeDt * 12);
+    const lerp = Math.min(1, safeDt * 14);
+    panX += (targetPanX - panX) * lerp;
+    panZ += (targetPanZ - panZ) * lerp;
+    zoom += (targetZoom - zoom) * lerp;
 
     const closeFactor = Math.max(0, Math.min(1, (22 - zoom) / 14.5));
     const camY = zoom * (0.95 - closeFactor * 0.18);
@@ -3586,7 +3487,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     camera.position.set(panX, camY, panZ + camZOffset);
     camera.lookAt(panX, -0.1, panZ);
 
-    livingProps.updateWind(elapsedClock);
+    livingProps.updateWind(elapsedClock, safeDt);
     syncCities(elapsedClock);
     syncMovingUnits(elapsedClock);
     syncHud();
@@ -3594,7 +3495,37 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     renderer.render(scene, camera);
   }
 
+  function update(argA = 0.016, argB = undefined) {
+    lastExternalUpdateTime = performance.now();
+    let dt = 0.016;
+    if (argA && typeof argA === 'object' && (Array.isArray(argA.territories) || Array.isArray(argA.cities))) {
+      if (argA !== state) setState(argA);
+      dt = argB !== undefined ? argB : 0.016;
+    } else {
+      dt = argA;
+    }
+    const safeDt = Math.min(0.11, Math.max(0, Number(dt) || 0.016));
+    processCustomWorkerTeams(safeDt);
+    enforceBalancedEconomyAndCaps(safeDt);
+    renderFrame(safeDt);
+  }
+
+  // Vòng lặp tự chạy giúp camera, sóng nước, mây bay, cờ phấp phới luôn mượt 60FPS kể cả khi game.js không tự gọi update()
+  let prevRafTime = performance.now();
+  function internalLoop(now) {
+    if (destroyed) return;
+    rafId = requestAnimationFrame(internalLoop);
+    const dt = Math.min(0.08, Math.max(0.001, (now - prevRafTime) / 1000));
+    prevRafTime = now;
+    if (now - lastExternalUpdateTime > 60) {
+      renderFrame(dt);
+    }
+  }
+  rafId = requestAnimationFrame(internalLoop);
+
   function destroy() {
+    destroyed = true;
+    if (rafId) cancelAnimationFrame(rafId);
     canvasEl.removeEventListener('wheel', onWheel);
     canvasEl.removeEventListener('pointerdown', onPointerDown);
     window.removeEventListener('pointermove', onPointerMove);
@@ -3602,6 +3533,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     canvasEl.removeEventListener('touchstart', onTouchStart);
     canvasEl.removeEventListener('touchmove', onTouchMove);
     canvasEl.removeEventListener('touchend', onTouchEnd);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', resize);
     if (resizeObserver) resizeObserver.disconnect();
 
@@ -3615,7 +3548,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   syncHud();
-  update(0);
+  renderFrame(0.016);
 
   return {
     update,

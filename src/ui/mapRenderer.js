@@ -905,7 +905,7 @@ function createFallbackTerrainTexture(THREE, territories) {
   ctx.lineJoin = 'round';
   for (const city of territories) {
     const from = cityPoints.get(city.id);
-    if (!from) continue;
+    if (!from || !Array.isArray(city.neighbors)) continue;
     for (const neighborId of city.neighbors) {
       if (neighborId <= city.id) continue;
       const to = cityPoints.get(neighborId);
@@ -989,10 +989,12 @@ function createRouteDots(THREE, scene, territories, positions) {
   const dots = [];
   for (const city of territories) {
     const from = positions.get(city.id);
+    if (!from || !Array.isArray(city.neighbors)) continue;
     for (const neighborId of city.neighbors) {
       const other = territories.find((entry) => entry.id === neighborId);
       if (!other || other.id <= city.id) continue;
       const to = positions.get(other.id);
+      if (!to) continue;
       const dx = to.x - from.x;
       const dz = to.z - from.z;
       const distance = Math.hypot(dx, dz);
@@ -1100,10 +1102,13 @@ function createTerritoryRegions(THREE, scene, territories, positions, config) {
 
   for (const city of territories) {
     const center = positions.get(city.id);
+    if (!center) continue;
     let polygon = islandPolygon.map((point) => ({ ...point }));
     for (const otherCity of territories) {
       if (otherCity.id === city.id) continue;
-      polygon = clipRegionToBisector(polygon, center, positions.get(otherCity.id));
+      const otherPos = positions.get(otherCity.id);
+      if (!otherPos) continue;
+      polygon = clipRegionToBisector(polygon, center, otherPos);
       if (polygon.length < 3) break;
     }
     if (polygon.length < 3) continue;
@@ -1248,7 +1253,6 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     if (flagged) addBanner(parent, x + 0.13, 0.04 + height + capHeight + 0.12, z, 0.26, 0.15);
   };
 
-  /* Chân thành cắm trực tiếp xuống đất với gờ đá tự nhiên (không dùng bệ tròn tách biệt) */
   const foundation = new THREE.Group();
   body.add(foundation);
   addMesh(foundation, new THREE.CylinderGeometry(0.56, 0.84, 0.05, 9), earthMound, 0, 0.012, 0);
@@ -1272,7 +1276,6 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
   torches.push(barracksTorch);
   mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches]));
 
-  /* Nhà dân sinh gỗ + ruộng lúa mạch vàng mọc cạnh thành giống Age of Empires IV */
   const villageOutskirts = new THREE.Group();
   body.add(villageOutskirts);
   addMesh(villageOutskirts, new THREE.BoxGeometry(0.24, 0.16, 0.20), wood, -0.64, 0.07, -0.28, 0.25);
@@ -2023,8 +2026,8 @@ function createHud(root, mode) {
 export function createMapRenderer(arg1, arg2, arg3, arg4) {
   const args = [arg1, arg2, arg3, arg4];
   const isDom = (v) => v && typeof v === 'object' && (v.nodeType === 1 || typeof v.appendChild === 'function');
-  const isThree = (v) => v && typeof v === 'object' && (typeof v.WebGLRenderer === 'function' || typeof v.Scene === 'function');
-  const isState = (v) => v && typeof v === 'object' && Array.isArray(v.territories);
+  const isThree = (v) => v && typeof v === 'object' && (typeof v.WebGLRenderer === 'function' || typeof v.Scene === 'function' || typeof v.Color === 'function');
+  const isState = (v) => v && typeof v === 'object' && (Array.isArray(v.territories) || Array.isArray(v.cities));
 
   const opts = args.find((v) => v && typeof v === 'object' && !isDom(v) && !isThree(v) && !isState(v)) || {};
   const root = args.find(isDom)
@@ -2038,17 +2041,31 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   const onAction = typeof opts.onAction === 'function' ? opts.onAction : null;
 
   if (!root || !THREE || !state) {
-    console.error('createMapRenderer debug args:', { arg1, arg2, arg3, arg4, hasWindowThree: Boolean(window.THREE) });
+    console.error('createMapRenderer args:', { arg1, arg2, arg3, arg4, hasWindowThree: Boolean(window.THREE) });
     throw new Error('createMapRenderer requires { root, THREE, state }.');
   }
+
+  function normalizeStateArrays(targetState) {
+    if (!Array.isArray(targetState.territories) && Array.isArray(targetState.cities)) {
+      targetState.territories = targetState.cities;
+    }
+    if (!Array.isArray(targetState.territories)) targetState.territories = [];
+    if (!Array.isArray(targetState.resourceSites)) targetState.resourceSites = [];
+    if (!Array.isArray(targetState.marches)) targetState.marches = [];
+    if (!Array.isArray(targetState.workerTeams)) targetState.workerTeams = [];
+  }
+  normalizeStateArrays(state);
 
   const styleEl = addStyle(root);
   const hud = createHud(root, mode);
   const soundEngine = createBattleSoundEngine();
 
+  const initialW = Math.max(1, root.clientWidth || GAME_WIDTH);
+  const initialH = Math.max(1, root.clientHeight || GAME_HEIGHT);
+
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(root.clientWidth || GAME_WIDTH, root.clientHeight || GAME_HEIGHT);
+  renderer.setSize(initialW, initialH);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
   root.insertBefore(renderer.domElement, hud);
@@ -2057,7 +2074,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   scene.background = new THREE.Color('#183c52');
   scene.fog = new THREE.FogExp2('#1c4459', 0.0052);
 
-  const camera = new THREE.PerspectiveCamera(42, (root.clientWidth || GAME_WIDTH) / (root.clientHeight || GAME_HEIGHT), 0.5, 220);
+  const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.5, 220);
 
   const ambientLight = new THREE.AmbientLight('#f4f2e6', 1.45);
   scene.add(ambientLight);
@@ -2069,8 +2086,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   scene.add(rimLight);
 
   /* ============================================================================
-  - ĐỊA HÌNH ĐẢO LỤC ĐỊA PHONG CÁCH AGE OF EMPIRES IV
-  - ========================================================================== */
+- ĐỊA HÌNH ĐẢO LỤC ĐỊA PHONG CÁCH AGE OF EMPIRES IV
+- ========================================================================== */
   const seaMat = new THREE.MeshBasicMaterial({ color: '#183c52' });
   const shallowMat = new THREE.MeshBasicMaterial({ color: '#265c72' });
   const sandMat = new THREE.MeshBasicMaterial({ color: '#c2ae7c' });
@@ -2096,7 +2113,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   let regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
   let livingProps = createLivingWorldProps(THREE, scene, state.territories);
 
-  /* Shared materials & geometries for units, fortresses & sites */
   const sharedFortMats = createFortressSharedMaterials(THREE);
   const groundBlendMat = createFortressGroundBlend(THREE);
   const groundBlendGeo = new THREE.CircleGeometry(1.18, 20);
@@ -2152,8 +2168,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - KHỞI TẠO CÁC BÃI TÀI NGUYÊN 3D (RỪNG CÂY, BÃI SĂN, RUỘNG LÚA)
-  - ========================================================================== */
+- KHỞI TẠO CÁC BÃI TÀI NGUYÊN 3D (RỪNG CÂY, BÃI SĂN, RUỘNG LÚA)
+- ========================================================================== */
   const siteVisuals = new Map();
   function buildResourceSites() {
     for (const vis of siteVisuals.values()) {
@@ -2162,7 +2178,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     }
     siteVisuals.clear();
 
-    for (const site of state.resourceSites) {
+    for (const site of (state.resourceSites || [])) {
       const pos = worldPosition(site);
       const group = new THREE.Group();
       group.position.set(pos.x, -0.11, pos.z);
@@ -2197,8 +2213,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   buildResourceSites();
 
   /* ============================================================================
-  - KHỞI TẠO 81 THÀNH TRÌ HÒA VÀO ĐỊA HÌNH + LÍNH TUẦN TRA + NHÃN TÊN
-  - ========================================================================== */
+- KHỞI TẠO 81 THÀNH TRÌ HÒA VÀO ĐỊA HÌNH + LÍNH TUẦN TRA + NHÃN TÊN
+- ========================================================================== */
   const cityVisuals = new Map();
   const selectIndicatorMat = new THREE.MeshBasicMaterial({
     color: '#ffe89e',
@@ -2212,6 +2228,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function buildCityVisuals() {
     for (const vis of cityVisuals.values()) {
       scene.remove(vis.root);
+      disposeObjectTree(vis.fortress, new Set(Object.values(sharedFortMats)));
       vis.label.texture.dispose();
       vis.label.sprite.material.dispose();
     }
@@ -2224,13 +2241,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       const rootGroup = new THREE.Group();
       rootGroup.position.set(pos.x, -0.11, pos.z);
 
-      /* Nền sân đất/đá cuội tán viền mềm hòa thẳng vào địa hình */
       const courtyard = new THREE.Mesh(groundBlendGeo, groundBlendMat);
       courtyard.rotation.x = -Math.PI / 2;
       courtyard.position.y = 0.008;
       rootGroup.add(courtyard);
 
-      /* Vòng sáng chọn mảnh chỉ hiện khi chạm vào thành */
       const selectRing = new THREE.Mesh(selectIndicatorGeo, selectIndicatorMat);
       selectRing.rotation.x = -Math.PI / 2;
       selectRing.position.y = 0.02;
@@ -2241,7 +2256,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       const fortress = createFortress(THREE, city.owner, config, visualTier, sharedFortMats, getFlagMaterial(city.owner));
       rootGroup.add(fortress);
 
-      /* Lính tuần tra quanh thành theo phong cách Age of Empires IV */
       const patrolGroup = new THREE.Group();
       const guard1 = createSoldier(THREE, unitMats, 'spear', city.barracksLevel || 1, unitGeo, sharedSkinMats);
       guard1.scale.setScalar(0.56);
@@ -2276,8 +2290,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   buildCityVisuals();
 
   /* ============================================================================
-  - SƯƠNG MÙ CHIẾN TRANH (FOG OF WAR / SCOUTING) & TRẠNG THÁI CHƠI
-  - ========================================================================== */
+- SƯƠNG MÙ CHIẾN TRANH (FOG OF WAR / SCOUTING) & TRẠNG THÁI CHƠI
+- ========================================================================== */
   const scoutedTimers = new Map();
   let modalCityId = null;
   let interiorCityId = null;
@@ -2294,7 +2308,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     const expire = scoutedTimers.get(city.id) || 0;
     if (expire > performance.now()) return true;
     for (const c of state.territories) {
-      if (c.owner === PLAYER_FACTION && c.neighbors.includes(city.id)) return true;
+      if (c.owner === PLAYER_FACTION && Array.isArray(c.neighbors) && c.neighbors.includes(city.id)) return true;
     }
     return false;
   }
@@ -2313,8 +2327,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - GOM QUÂN TỪ CÁC THÀNH ĐỒNG MINH VỀ THÀNH ĐÍCH (ĐÃ SỬA TRIỆT ĐỂ CỘNG LÍNH)
-  - ========================================================================== */
+- GOM QUÂN TỪ CÁC THÀNH ĐỒNG MINH VỀ THÀNH ĐÍCH
+- ========================================================================== */
   function gatherTroopsToCity(targetCityId) {
     if (state.winner) return;
     const target = getTerritory(state, targetCityId || state.selectedSource);
@@ -2392,8 +2406,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - CÂN BẰNG KINH TẾ & TRẦN QUÂN SỐ (BẢO TOÀN 100% QUÂN GOM & VIỆN BINH)
-  - ========================================================================== */
+- CÂN BẰNG KINH TẾ & TRẦN QUÂN SỐ (BẢO TOÀN 100% QUÂN GOM & VIỆN BINH)
+- ========================================================================== */
   function enforceBalancedEconomyAndCaps(dt) {
     const troopCap = getFactionTotalTroopCap(state, PLAYER_FACTION);
     const goldCap = getFactionTotalGoldCap(state, PLAYER_FACTION);
@@ -2432,14 +2446,14 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - HIỂN THỊ ĐỘI QUÂN HÀNH QUÂN & NÔNG DÂN 3D TRÊN BẢN ĐỒ
-  - ========================================================================== */
+- HIỂN THỊ ĐỘI QUÂN HÀNH QUÂN & NÔNG DÂN 3D TRÊN BẢN ĐỒ
+- ========================================================================== */
   const marchVisuals = new Map();
   const workerVisuals = new Map();
 
   function syncMovingUnits(time) {
     const activeMarchIds = new Set();
-    for (const march of state.marches) {
+    for (const march of (state.marches || [])) {
       activeMarchIds.add(march.id);
       let vis = marchVisuals.get(march.id);
       const fromPos = cityPositions.get(march.sourceId) || { x: 0, z: 0 };
@@ -2493,7 +2507,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     }
 
     const activeWorkerIds = new Set();
-    for (const team of state.workerTeams) {
+    for (const team of (state.workerTeams || [])) {
       activeWorkerIds.add(team.id);
       let vis = workerVisuals.get(team.id);
       if (!vis) {
@@ -2505,7 +2519,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         workerVisuals.set(team.id, vis);
       }
       const home = getTerritory(state, team.sourceId);
-      const site = state.resourceSites.find((s) => s.id === team.siteId);
+      const site = (state.resourceSites || []).find((s) => s.id === team.siteId);
       const homePos = home ? worldPosition(home) : { x: 0, z: 0 };
       const sitePos = site ? worldPosition(site) : homePos;
 
@@ -2536,8 +2550,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - CẬP NHẬT NHÃN, CỜ THÀNH & CHỦ SỞ HỮU CÁC THÀNH TRÌ
-  - ========================================================================== */
+- CẬP NHẬT NHÃN, CỜ THÀNH & CHỦ SỞ HỮU CÁC THÀNH TRÌ
+- ========================================================================== */
   function syncCities(time) {
     for (const city of state.territories) {
       const vis = cityVisuals.get(city.id);
@@ -2563,7 +2577,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         vis.selectRing.material.opacity = 0.55 + Math.sin(time * 4) * 0.2;
       }
 
-      /* Cờ bay theo gió & lính tuần tra quanh thành */
       const cloths = vis.fortress.userData.flagCloths || [];
       for (const cloth of cloths) {
         cloth.rotation.y = Math.sin(time * 4.2 + (cloth.userData.wavePhase || 0)) * 0.24;
@@ -2596,8 +2609,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - MODAL CHI TIẾT THÀNH, NỘI THÀNH & XUẤT QUÂN
-  - ========================================================================== */
+- MODAL CHI TIẾT THÀNH, NỘI THÀNH & XUẤT QUÂN
+- ========================================================================== */
   function openCityModal(cityId) {
     const city = getTerritory(state, cityId);
     if (!city) return;
@@ -2764,8 +2777,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - GIAO DIỆN NỘI THÀNH (TRỒNG TRỌT C1–10, TRẠI LÍNH, THANH TRƯỢT VẬT TƯ 1–60)
-  - ========================================================================== */
+- GIAO DIỆN NỘI THÀNH (TRỒNG TRỌT C1–10, TRẠI LÍNH, THANH TRƯỢT VẬT TƯ 1–60)
+- ========================================================================== */
   function openCityInterior(cityId) {
     const city = getTerritory(state, cityId);
     if (!city || city.owner !== PLAYER_FACTION) return;
@@ -2797,7 +2810,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     const skin = getBarracksSkinInfo(city.barracksLevel || 1);
     const farmLvl = Math.max(0, city.farmLevel || 0);
     const pastureLvl = Math.max(0, city.pastureLevel || 0);
-    const activeTeams = state.workerTeams.filter((t) => (t.factionId || PLAYER_FACTION) === PLAYER_FACTION);
+    const activeTeams = (state.workerTeams || []).filter((t) => (t.factionId || PLAYER_FACTION) === PLAYER_FACTION);
     const supplyOut = activeTeams.reduce((s, t) => s + t.workers, 0);
 
     hud.querySelector('[data-in-zones]').innerHTML = `
@@ -2913,7 +2926,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function dispatchBalancedWorkers(type) {
     const city = getTerritory(state, interiorCityId);
     if (!city || city.owner !== PLAYER_FACTION) return;
-    const activeTeams = state.workerTeams.filter((t) => (t.factionId || PLAYER_FACTION) === PLAYER_FACTION);
+    const activeTeams = (state.workerTeams || []).filter((t) => (t.factionId || PLAYER_FACTION) === PLAYER_FACTION);
     const supplyOut = activeTeams.reduce((s, t) => s + t.workers, 0);
     const remainingQuota = Math.max(0, SUPPLY_TROOP_LIMIT - supplyOut);
     const count = Math.min(supplyQty, remainingQuota, Math.floor(city.units - 1));
@@ -2924,7 +2937,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
     let nearestSite = null;
     let bestDist = Infinity;
-    for (const site of state.resourceSites) {
+    for (const site of (state.resourceSites || [])) {
       if (site.type !== type || site.stock < 1) continue;
       const d = Math.hypot(site.x - city.x, site.y - city.y);
       if (d < bestDist) {
@@ -2969,10 +2982,10 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   function processCustomWorkerTeams(dt) {
-    for (const team of state.workerTeams) {
+    for (const team of (state.workerTeams || [])) {
       if (!team.customBalanced) continue;
       const city = getTerritory(state, team.sourceId);
-      const site = state.resourceSites.find((s) => s.id === team.siteId);
+      const site = (state.resourceSites || []).find((s) => s.id === team.siteId);
       const farmLvl = city ? (city.farmLevel || 0) : 0;
       const farmReduce = team.type === 'farm' ? (1 - getFarmTimeReductionPercent(farmLvl) / 100) : 1;
       const yieldMult = team.type === 'farm' ? (1 + getFarmBonusPercent(farmLvl) / 100) : 1;
@@ -3021,12 +3034,12 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         }
       }
     }
-    state.workerTeams = state.workerTeams.filter((t) => t.status !== 'returned');
+    state.workerTeams = (state.workerTeams || []).filter((t) => t.status !== 'returned');
   }
 
   /* ============================================================================
-  - ĐỒNG BỘ HUD, BẢNG XẾP HẠNG & LƯU / TẢI GAME
-  - ========================================================================== */
+- ĐỒNG BỘ HUD, BẢNG XẾP HẠNG & LƯU / TẢI GAME
+- ========================================================================== */
   function renderScoreboard() {
     const factions = [PLAYER_FACTION, ...BOT_FACTIONS].map((fId) => ({
       id: fId,
@@ -3049,7 +3062,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function syncHud() {
     const owned = getFactionCount(state, PLAYER_FACTION);
     const totalTroops = getPlayerTroopCount(state);
-    const supplyOut = state.workerTeams.reduce((s, t) => s + ((t.factionId || PLAYER_FACTION) === PLAYER_FACTION ? t.workers : 0), 0);
+    const supplyOut = (state.workerTeams || []).reduce((s, t) => s + ((t.factionId || PLAYER_FACTION) === PLAYER_FACTION ? t.workers : 0), 0);
     const vp = getFactionVP(state, PLAYER_FACTION);
 
     hud.querySelector('[data-stat="cities"]').textContent = `${owned}/${state.territories.length}`;
@@ -3116,8 +3129,18 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     if (interiorCityId) renderCityInterior();
   }
 
+  function focusOnCity(city) {
+    if (!city) return;
+    const p = worldPosition(city);
+    panX = p.x;
+    panZ = p.z;
+    targetPanX = p.x;
+    targetPanZ = p.z;
+  }
+
   function setState(nextState) {
     state = nextState;
+    normalizeStateArrays(state);
     closeCityModal();
     closeCityInterior();
     closeDeploymentModal();
@@ -3133,6 +3156,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     buildCityVisuals();
     disposeTerritoryRegions(scene, regionBundle);
     regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
+    const homeCity = getTerritory(state, state.selectedSource) || state.territories.find((c) => c.owner === PLAYER_FACTION);
+    focusOnCity(homeCity);
     syncHud();
   }
 
@@ -3166,8 +3191,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-  - XỬ LÝ SỰ KIỆN NÚT BẤM HUD
-  - ========================================================================== */
+- XỬ LÝ SỰ KIỆN NÚT BẤM HUD
+- ========================================================================== */
   hud.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-act]');
     if (!btn) return;
@@ -3356,14 +3381,17 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   });
 
   /* ============================================================================
-  - ĐIỀU KHIỂN CAMERA MƯỢT (CON LĂN CHUỘT, KÉO BẢN ĐỒ & VUỐT ZOOM 2 NGÓN TAY)
-  - ========================================================================== */
-  let panX = 0;
-  let panZ = 0;
-  let targetPanX = 0;
-  let targetPanZ = 0;
-  let zoom = 18;
-  let targetZoom = 18;
+- ĐIỀU KHIỂN CAMERA MƯỢT (CON LĂN CHUỘT, KÉO BẢN ĐỒ & VUỐT ZOOM 2 NGÓN TAY)
+- ========================================================================== */
+  const startHomeCity = getTerritory(state, state.selectedSource) || state.territories.find((c) => c.owner === PLAYER_FACTION);
+  const startHomePos = startHomeCity ? worldPosition(startHomeCity) : { x: 0, z: 0 };
+
+  let panX = startHomePos.x;
+  let panZ = startHomePos.z;
+  let targetPanX = startHomePos.x;
+  let targetPanZ = startHomePos.z;
+  let zoom = 16;
+  let targetZoom = 16;
 
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
@@ -3377,7 +3405,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   let lastPointerY = 0;
   let draggingCityId = null;
   let pinchStartDist = 0;
-  let pinchStartZoom = 18;
+  let pinchStartZoom = 16;
 
   function screenToWorldGround(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -3511,21 +3539,23 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   canvasEl.addEventListener('touchend', onTouchEnd);
 
   function resize() {
-    const w = root.clientWidth || GAME_WIDTH;
-    const h = root.clientHeight || GAME_HEIGHT;
+    const w = Math.max(1, root.clientWidth || GAME_WIDTH);
+    const h = Math.max(1, root.clientHeight || GAME_HEIGHT);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   }
   window.addEventListener('resize', resize);
+  const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  if (resizeObserver && root instanceof Element) resizeObserver.observe(root);
 
   /* ============================================================================
-  - VÒNG LẶP CẬP NHẬT KHUNG HÌNH & RENDER 3D
-  - ========================================================================== */
+- VÒNG LẶP CẬP NHẬT KHUNG HÌNH & RENDER 3D
+- ========================================================================== */
   let elapsedClock = 0;
   function update(argA = 0.016, argB = undefined) {
     let dt = 0.016;
-    if (argA && typeof argA === 'object' && Array.isArray(argA.territories)) {
+    if (argA && typeof argA === 'object' && (Array.isArray(argA.territories) || Array.isArray(argA.cities))) {
       if (argA !== state) {
         setState(argA);
       }
@@ -3550,7 +3580,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     panZ += (targetPanZ - panZ) * Math.min(1, safeDt * 12);
     zoom += (targetZoom - zoom) * Math.min(1, safeDt * 12);
 
-    /* Góc nghiêng camera tự chuyển mượt từ toàn cảnh sang cận cảnh Age of Empires IV */
     const closeFactor = Math.max(0, Math.min(1, (22 - zoom) / 14.5));
     const camY = zoom * (0.95 - closeFactor * 0.18);
     const camZOffset = zoom * (0.62 + closeFactor * 0.34);
@@ -3574,6 +3603,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     canvasEl.removeEventListener('touchmove', onTouchMove);
     canvasEl.removeEventListener('touchend', onTouchEnd);
     window.removeEventListener('resize', resize);
+    if (resizeObserver) resizeObserver.disconnect();
 
     livingProps.dispose();
     disposeTerritoryRegions(scene, regionBundle);
@@ -3585,17 +3615,23 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   syncHud();
+  update(0);
 
   return {
     update,
     render: update,
     sync: update,
+    tick: update,
+    step: update,
+    draw: update,
     resize,
     destroy,
     dispose: destroy,
+    unmount: destroy,
     getState: () => state,
     setState,
-    reset: setState
+    reset: setState,
+    selectCity: openCityModal
   };
 }
 

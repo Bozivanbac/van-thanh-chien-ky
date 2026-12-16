@@ -552,7 +552,6 @@ export function createMapRenderer(root, state, config, mode) {
   const cameraTarget = new THREE.Vector3(0, 0, 0);
   camera.lookAt(cameraTarget);
 
-  // Realistic RTS warm golden-hour sunlight + cool sky fill
   scene.add(new THREE.HemisphereLight('#fff8eb', '#2a4431', 1.68));
   const sun = new THREE.DirectionalLight('#ffdfb0', 2.25);
   sun.position.set(-16, 26, 16);
@@ -635,10 +634,8 @@ export function createMapRenderer(root, state, config, mode) {
   createLake(THREE, scene, -0.8, 24.2, 2.05, 0.78, lakeSand, lakeWater);
   createLake(THREE, scene, -1.5, -1.5, 0.48, 0.48, lakeSand, lakeWater);
 
-  // Add realistic RTS mountain outcrops and decorative woodland groves
   const mapScenery = createMapScenery(THREE, scene, state.territories, state.resourceSites);
 
-  // Million Lords style tactical drag-arrow & target ring overlay
   const dragArrowGroup = new THREE.Group();
   dragArrowGroup.visible = false;
   const dragLineMat = new THREE.LineBasicMaterial({ color: '#ff5252', transparent: true, opacity: 0.95 });
@@ -974,8 +971,6 @@ export function createMapRenderer(root, state, config, mode) {
   let desiredSupplyTroops = 5;
 
   const localScoutExpiry = new Map();
-  let lastProcessedScoutMsg = '';
-
   let viewHeight = 22;
   const MIN_VIEW_HEIGHT = 11;
   const MAX_VIEW_HEIGHT = 44;
@@ -1355,12 +1350,10 @@ export function createMapRenderer(root, state, config, mode) {
 
       if (typeof city._prevUnits === 'number') {
         const engineDelta = city.units - city._prevUnits;
-        // If engine grew faster than balanced regen (and wasn't a big reinforcement), clamp to regen rate
         if (engineDelta > 0 && engineDelta < 15) {
           const targetUnits = Math.min(cap, city._prevUnits + regen * deltaSeconds);
           city.units = targetUnits;
         } else if (engineDelta >= 0 && engineDelta < 0.001 && city.units < cap) {
-          // Actively regenerate troops (e.g. 2.0 troops/sec at Lv1) when engine stalls due to low food
           city.units = Math.min(cap, city.units + regen * deltaSeconds);
         }
       } else if (city.units < cap) {
@@ -1467,7 +1460,6 @@ export function createMapRenderer(root, state, config, mode) {
     return Math.max(0, Math.ceil(exp - nowTime));
   }
 
-  // Strictly builds an attack or reinforcement order from ONLY the currently selected player city to ANY target city on the map
   function buildSingleCityAttackOrder(targetId, forcedSourceId = null) {
     const target = state.territories.find((entry) => entry.id === targetId);
     if (!target || isProtectedCapital(state, target)) return null;
@@ -2922,7 +2914,6 @@ export function createMapRenderer(root, state, config, mode) {
     buttons.restartConfirm?.addEventListener('click', performRestart);
     buttons.restartGame?.addEventListener('click', performRestart);
 
-    // Locks attack mode strictly to the currently selected player city
     const enterAttackModeFromBottom = () => {
       if (mode !== 'play' || state.winner) return;
       if (state.pendingSourceId) {

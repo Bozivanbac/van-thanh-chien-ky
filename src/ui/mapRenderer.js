@@ -129,7 +129,6 @@ function getPastureBonusPercent(level) {
 - ========================================================================== */
 function createBattleSoundEngine() {
   let ctx = null;
-  let noiseBuffer = null;
 
   function ensureContext() {
     if (!ctx) {
@@ -138,12 +137,6 @@ function createBattleSoundEngine() {
       ctx = new AudioCtx();
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    if (!noiseBuffer && ctx) {
-      const length = Math.floor(ctx.sampleRate * 1.2);
-      noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
-    }
     return ctx;
   }
 
@@ -242,11 +235,12 @@ function getBarracksSkinInfo(level) {
 
 const HUD_CSS = `
   .vc-hud{position:absolute;inset:0;z-index:5;color:#f3f5e9;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none}
-  .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:660px;margin:0 auto;pointer-events:none}
-  .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;min-height:36px}
-  .vc-title{flex:1;margin:0;text-align:left;padding-left:4px;font-size:clamp(14px,2.8vw,22px);line-height:1.1;letter-spacing:.6px;font-weight:900;color:#f4e3b2;text-shadow:0 2px 6px #0d151d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .vc-head-controls{display:flex;align-items:center;gap:5px;flex-shrink:0}
-  .vc-mini-ctrl{height:34px;min-width:34px;padding:0 10px;border:1px solid #9bc8f4;border-radius:10px;background:rgba(28,74,114,.92);color:#f1f7ff;font:900 12px system-ui,sans-serif;letter-spacing:.2px;pointer-events:auto;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+  .vc-top{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;max-width:680px;margin:0 auto;pointer-events:none}
+  .vc-headrow{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:5px;min-height:36px}
+  .vc-title{flex:1;margin:0;text-align:left;padding-left:4px;font-size:clamp(13px,2.6vw,21px);line-height:1.1;letter-spacing:.5px;font-weight:900;color:#f4e3b2;text-shadow:0 2px 6px #0d151d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-head-controls{display:flex;align-items:center;gap:4px;flex-shrink:0}
+  .vc-mini-ctrl{height:34px;min-width:34px;padding:0 9px;border:1px solid #9bc8f4;border-radius:10px;background:rgba(28,74,114,.92);color:#f1f7ff;font:900 11.5px system-ui,sans-serif;letter-spacing:.2px;pointer-events:auto;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+  .vc-mini-ctrl.night{border-color:#f6cf78;background:rgba(36,34,68,.94);color:#ffe9a8}
   .vc-mini-ctrl:active{transform:translateY(1px);filter:brightness(1.15)}
 
   .vc-card{background:rgba(15,27,37,.92);backdrop-filter:blur(6px);border:1px solid rgba(213,190,132,.42);box-shadow:0 6px 20px rgba(0,0,0,.38)}
@@ -280,7 +274,7 @@ const HUD_CSS = `
   @media(max-width:768px),(max-height:540px){
     .vc-top{top:calc(6px + env(safe-area-inset-top,0px));left:8px;right:8px}
     .vc-headrow{min-height:30px;margin-bottom:4px}
-    .vc-mini-ctrl{height:30px;min-width:30px;padding:0 8px;font-size:11px;border-radius:9px}
+    .vc-mini-ctrl{height:30px;min-width:30px;padding:0 7px;font-size:10.5px;border-radius:9px}
     .vc-mini-ctrl .vc-home-label{display:none}
     .vc-stat{min-height:34px}
     .vc-stat b{font-size:12px}
@@ -614,6 +608,198 @@ function paintLabel(label, title, detail, tint, markerType = null, isAlly = fals
 }
 
 /* ============================================================================
+- HỆ THỐNG HẠT (PARTICLE SYSTEM): BỤI CHÂN HÀNH QUÂN, KHÓI & LỬA CÔNG THÀNH
+- ========================================================================== */
+function createSoftParticleTexture(THREE) {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.65)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBattleParticleSystem(THREE, scene) {
+  const MAX_SMOKE_DUST = 900;
+  const MAX_FIRE_SPARKS = 550;
+  const spriteTex = createSoftParticleTexture(THREE);
+
+  function createPool(maxCount, blending, baseSize) {
+    const positions = new Float32Array(maxCount * 3);
+    const colors = new Float32Array(maxCount * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.PointsMaterial({
+      size: baseSize,
+      map: spriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending,
+      sizeAttenuation: true
+    });
+
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    points.renderOrder = blending === THREE.AdditiveBlending ? 14 : 12;
+    scene.add(points);
+
+    const particles = Array.from({ length: maxCount }, () => ({
+      active: false,
+      x: 0, y: -50, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      age: 0, life: 1,
+      r0: 1, g0: 1, b0: 1,
+      r1: 0, g1: 0, b1: 0
+    }));
+    let cursor = 0;
+
+    return {
+      spawn(opts) {
+        const p = particles[cursor];
+        cursor = (cursor + 1) % maxCount;
+        p.active = true;
+        p.x = opts.x;
+        p.y = opts.y;
+        p.z = opts.z;
+        p.vx = opts.vx || 0;
+        p.vy = opts.vy || 0;
+        p.vz = opts.vz || 0;
+        p.age = 0;
+        p.life = opts.life || 1;
+        p.r0 = opts.r0; p.g0 = opts.g0; p.b0 = opts.b0;
+        p.r1 = opts.r1 ?? opts.r0 * 0.3;
+        p.g1 = opts.g1 ?? opts.g0 * 0.3;
+        p.b1 = opts.b1 ?? opts.b0 * 0.3;
+      },
+      step(dt) {
+        for (let i = 0; i < maxCount; i += 1) {
+          const p = particles[i];
+          const idx = i * 3;
+          if (!p.active) {
+            positions[idx] = 0;
+            positions[idx + 1] = -80;
+            positions[idx + 2] = 0;
+            continue;
+          }
+          p.age += dt;
+          if (p.age >= p.life) {
+            p.active = false;
+            positions[idx + 1] = -80;
+            continue;
+          }
+          const t = p.age / p.life;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          p.vx *= 0.96;
+          p.vz *= 0.96;
+
+          positions[idx] = p.x;
+          positions[idx + 1] = p.y;
+          positions[idx + 2] = p.z;
+
+          const fade = 1 - t;
+          colors[idx] = (p.r0 + (p.r1 - p.r0) * t) * fade;
+          colors[idx + 1] = (p.g0 + (p.g1 - p.g0) * t) * fade;
+          colors[idx + 2] = (p.b0 + (p.b1 - p.b0) * t) * fade;
+        }
+        geo.attributes.position.needsUpdate = true;
+        geo.attributes.color.needsUpdate = true;
+      },
+      dispose() {
+        scene.remove(points);
+        geo.dispose();
+        mat.dispose();
+      }
+    };
+  }
+
+  const dustSmokePool = createPool(MAX_SMOKE_DUST, THREE.NormalBlending, 0.34);
+  const fireSparkPool = createPool(MAX_FIRE_SPARKS, THREE.AdditiveBlending, 0.28);
+
+  return {
+    // Bụi đất tung lên dưới chân đoàn quân / nông dân đang hành quân
+    emitMarchDust(x, z, intensity = 1) {
+      const count = intensity > 1.3 ? 2 : 1;
+      for (let i = 0; i < count; i += 1) {
+        dustSmokePool.spawn({
+          x: x + (Math.random() - 0.5) * 0.26,
+          y: -0.07 + Math.random() * 0.05,
+          z: z + (Math.random() - 0.5) * 0.26,
+          vx: (Math.random() - 0.5) * 0.28,
+          vy: 0.22 + Math.random() * 0.22,
+          vz: (Math.random() - 0.5) * 0.28,
+          life: 0.65 + Math.random() * 0.45,
+          r0: 0.78, g0: 0.69, b0: 0.52,
+          r1: 0.45, g1: 0.42, b1: 0.36
+        });
+      }
+    },
+
+    // Khói lửa công thành & chiến trận bùng cháy
+    emitSiegeFireAndSmoke(x, z, heavy = false) {
+      const fireCount = heavy ? 6 : 2;
+      const smokeCount = heavy ? 4 : 1;
+
+      for (let i = 0; i < fireCount; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.random() * 0.52;
+        fireSparkPool.spawn({
+          x: x + Math.cos(angle) * radius,
+          y: 0.06 + Math.random() * 0.25,
+          z: z + Math.sin(angle) * radius,
+          vx: (Math.random() - 0.5) * (heavy ? 1.4 : 0.6),
+          vy: (heavy ? 1.2 : 0.75) + Math.random() * 0.9,
+          vz: (Math.random() - 0.5) * (heavy ? 1.4 : 0.6),
+          life: 0.45 + Math.random() * 0.4,
+          r0: 1.0, g0: 0.72, b0: 0.22,
+          r1: 0.95, g1: 0.18, b1: 0.04
+        });
+      }
+
+      for (let i = 0; i < smokeCount; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.random() * 0.45;
+        dustSmokePool.spawn({
+          x: x + Math.cos(angle) * radius,
+          y: 0.22 + Math.random() * 0.2,
+          z: z + Math.sin(angle) * radius,
+          vx: (Math.random() - 0.5) * 0.35 + 0.12,
+          vy: 0.65 + Math.random() * 0.55,
+          vz: (Math.random() - 0.5) * 0.35,
+          life: 1.1 + Math.random() * 0.8,
+          r0: 0.32, g0: 0.28, b0: 0.26,
+          r1: 0.12, g1: 0.12, b1: 0.13
+        });
+      }
+    },
+
+    update(dt) {
+      dustSmokePool.step(dt);
+      fireSparkPool.step(dt);
+    },
+
+    dispose() {
+      dustSmokePool.dispose();
+      fireSparkPool.dispose();
+      spriteTex.dispose();
+    }
+  };
+}
+
+/* ============================================================================
 - TEXTURE ĐỊA HÌNH CHI TIẾT CAO (CỎ CHI TIẾT, ĐÁ NÚI, SÔNG NGÒI, ĐƯỜNG ĐẤT)
 - ========================================================================== */
 function createDetailedTerrainTexture(THREE, territories) {
@@ -695,7 +881,6 @@ function createDetailedTerrainTexture(THREE, territories) {
     y: ((world.z / (39.9 * 2)) + 0.5) * size
   });
 
-  // Vẽ sông ngòi uốn lượn tự nhiên trên lục địa
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -739,7 +924,6 @@ function createDetailedTerrainTexture(THREE, territories) {
     ctx.fill();
   }
 
-  // Đường mòn giao thương nối giữa các thành
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const city of territories) {
@@ -1084,6 +1268,20 @@ function disposeTerritoryRegions(scene, regionBundle) {
 }
 
 function createFortressSharedMaterials(THREE) {
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 64;
+  glowCanvas.height = 64;
+  const gCtx = glowCanvas.getContext('2d');
+  const grad = gCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255, 238, 170, 1)');
+  grad.addColorStop(0.35, 'rgba(255, 136, 36, 0.72)');
+  grad.addColorStop(0.75, 'rgba(255, 72, 16, 0.22)');
+  grad.addColorStop(1, 'rgba(255, 50, 0, 0)');
+  gCtx.fillStyle = grad;
+  gCtx.fillRect(0, 0, 64, 64);
+  const torchGlowTex = new THREE.CanvasTexture(glowCanvas);
+  torchGlowTex.colorSpace = THREE.SRGBColorSpace;
+
   return {
     stone: new THREE.MeshStandardMaterial({ color: '#c4bca6', roughness: 0.85, metalness: 0.08 }),
     shadowStone: new THREE.MeshStandardMaterial({ color: '#6b6556', roughness: 0.94 }),
@@ -1094,18 +1292,32 @@ function createFortressSharedMaterials(THREE) {
     roofRoyal: new THREE.MeshStandardMaterial({ color: '#d49d42', roughness: 0.45, metalness: 0.48 }),
     gold: new THREE.MeshStandardMaterial({ color: '#f7c95c', roughness: 0.28, metalness: 0.8 }),
     wheatGold: new THREE.MeshStandardMaterial({ color: '#dfb848', roughness: 0.84 }),
-    torchMaterial: new THREE.MeshStandardMaterial({ color: '#ffd966', emissive: '#ff6d1f', emissiveIntensity: 2.4, roughness: 0.25 })
+    torchMaterial: new THREE.MeshStandardMaterial({
+      color: '#ffe885',
+      emissive: '#ff6a14',
+      emissiveIntensity: 2.6,
+      roughness: 0.2
+    }),
+    torchGlowSpriteMat: new THREE.SpriteMaterial({
+      map: torchGlowTex,
+      color: '#ffb44c',
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
   };
 }
 
 function createFortress(THREE, owner, config, level = 1, sharedFortMats, factionFlagMaterial) {
   const group = new THREE.Group();
-  const { stone, shadowStone, earthMound, wood, darkWood, gold, wheatGold, torchMaterial } = sharedFortMats;
+  const { stone, shadowStone, earthMound, wood, darkWood, gold, wheatGold, torchMaterial, torchGlowSpriteMat } = sharedFortMats;
   const roof = level >= 4 ? sharedFortMats.roofRoyal : sharedFortMats.roofBasic;
   const flag = factionFlagMaterial;
   const body = new THREE.Group();
   const flagCloths = [];
   const torches = [];
+  const torchHalos = [];
   group.add(body);
 
   const addMesh = (parent, geometry, material, x, y, z, rotationY = 0) => {
@@ -1116,6 +1328,17 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
+  };
+  const addTorch = (parent, x, y, z, scale = 1) => {
+    const flame = addMesh(parent, new THREE.SphereGeometry(0.058 * scale, 6, 5), torchMaterial, x, y, z);
+    flame.castShadow = false;
+    const halo = new THREE.Sprite(torchGlowSpriteMat);
+    halo.position.set(x, y + 0.03, z);
+    halo.scale.setScalar(0.58 * scale);
+    halo.renderOrder = 15;
+    parent.add(halo);
+    torches.push(flame);
+    torchHalos.push(halo);
   };
   const addBanner = (parent, x, y, z, width = 0.30, height = 0.18) => {
     addMesh(parent, new THREE.CylinderGeometry(0.015, 0.022, height * 2.3, 6), shadowStone, x, y, z);
@@ -1150,9 +1373,9 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
   addMesh(barracks, new THREE.ConeGeometry(0.51, 0.36, 4), darkWood, 0, 0.73, 0, Math.PI / 4);
   addMesh(barracks, new THREE.BoxGeometry(0.14, 0.22, 0.04), darkWood, 0, 0.22, 0.26);
   addBanner(barracks, 0.36, 0.74, -0.12, 0.28, 0.17);
-  const barracksTorch = addMesh(barracks, new THREE.SphereGeometry(0.06, 6, 5), torchMaterial, 0.33, 0.33, 0.30);
-  torches.push(barracksTorch);
-  mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches]));
+  addTorch(barracks, 0.33, 0.34, 0.30, 1.05);
+  addTorch(barracks, -0.33, 0.34, 0.30, 1.05);
+  mergeStaticMeshes(THREE, barracks, new Set([...flagCloths, ...torches, ...torchHalos]));
 
   const villageOutskirts = new THREE.Group();
   body.add(villageOutskirts);
@@ -1173,7 +1396,8 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     addMesh(keep, new THREE.BoxGeometry(0.50, 0.88, 0.50), stone, 0.16, 0.58, -0.12);
     addMesh(keep, new THREE.ConeGeometry(0.42, 0.38, 4), roof, 0.16, 1.19, -0.12, Math.PI / 4);
     addBanner(keep, 0.44, 1.12, -0.24, 0.29, 0.18);
-    mergeStaticMeshes(THREE, keep, new Set(flagCloths));
+    addTorch(keep, 0.44, 0.66, 0.15, 1.1);
+    mergeStaticMeshes(THREE, keep, new Set([...flagCloths, ...torches, ...torchHalos]));
   }
 
   if (level >= 3) {
@@ -1189,9 +1413,10 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
     for (const x of [-0.60, 0.60]) {
       for (const z of [-0.60, 0.60]) {
         addTower(walls, x, z, 0.72, roof, x === 0.60 && z === -0.60);
+        addTorch(walls, x * 1.08, 0.48, z * 1.08, 1.15);
       }
     }
-    mergeStaticMeshes(THREE, walls, new Set(flagCloths));
+    mergeStaticMeshes(THREE, walls, new Set([...flagCloths, ...torches, ...torchHalos]));
   }
 
   if (level >= 4) {
@@ -1216,11 +1441,12 @@ function createFortress(THREE, owner, config, level = 1, sharedFortMats, faction
   group.userData.body = body;
   group.userData.flagCloths = flagCloths;
   group.userData.torches = torches;
+  group.userData.torchHalos = torchHalos;
   return group;
 }
 
 /* ============================================================================
-- CẢNH QUAN 3D SỐNG ĐỘNG: RỪNG CÂY ĐA TẦNG, NÚI ĐÁ, MÂY TRÔI & CHIM BAY
+- CẢNH QUAN 3D SỐNG ĐỘNG: RỪNG CÂY ĐA TẦNG, NÚI ĐÁ & MÂY TRÔI
 - ========================================================================== */
 function createLivingWorldProps(THREE, scene, territories) {
   const cityWorldPts = territories.map((c) => worldPosition(c));
@@ -1338,7 +1564,6 @@ function createLivingWorldProps(THREE, scene, territories) {
   });
   rockInst.instanceMatrix.needsUpdate = true;
 
-  // Mây trắng lững lờ trôi trên bầu trời
   const cloudGroup = new THREE.Group();
   const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.24, depthWrite: false });
   const cloudGeo = new THREE.DodecahedronGeometry(1.4, 1);
@@ -1364,6 +1589,7 @@ function createLivingWorldProps(THREE, scene, territories) {
   scene.add(trunkInst, canopyBotInst, canopyTopInst, heatherInst, rockInst, cloudGroup);
 
   return {
+    cloudMat,
     updateWind(time, dt = 0.016) {
       for (let i = 0; i < treeTransforms.length; i += 1) {
         const t = treeTransforms[i];
@@ -1729,6 +1955,7 @@ function createHud(root, mode) {
       <div class="vc-headrow">
         <h1 class="vc-title">VẠN THÀNH CHIẾN KỲ</h1>
         <div class="vc-head-controls">
+          <button type="button" class="vc-mini-ctrl" data-act="day-night" title="Đổi ánh sáng Ngày / Đêm">🌗 Tự động</button>
           <button type="button" class="vc-mini-ctrl" data-act="home" title="Về thành chính">🏠 <span class="vc-home-label">Về thành</span></button>
           <button type="button" class="vc-mini-ctrl" data-act="save" title="Lưu trận">💾 Lưu</button>
           <button type="button" class="vc-mini-ctrl" data-act="load" title="Tải trận">📂 Tải</button>
@@ -1996,12 +2223,16 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   root.insertBefore(renderer.domElement, hud);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#133447');
+  const daySkyColor = new THREE.Color('#133447');
+  const nightSkyColor = new THREE.Color('#070e1c');
+  const dayFogColor = new THREE.Color('#194257');
+  const nightFogColor = new THREE.Color('#091326');
+  scene.background = daySkyColor.clone();
   scene.fog = new THREE.FogExp2('#194257', 0.0046);
 
   const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.5, 240);
 
-  // Hệ thống ánh sáng điện ảnh 3 nguồn + đổ bóng mặt trời
+  // Hệ thống ánh sáng điện ảnh + Đuốc ban đêm
   const hemiLight = new THREE.HemisphereLight('#fff8e6', '#284a36', 0.95);
   scene.add(hemiLight);
 
@@ -2023,6 +2254,14 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   const rimLight = new THREE.DirectionalLight('#8cd0ff', 0.55);
   rimLight.position.set(-28, 22, -30);
   scene.add(rimLight);
+
+  // Đèn điểm đuốc động chiếu sáng vùng trung tâm camera & chiến trường ban đêm
+  const torchPointLights = Array.from({ length: 4 }, () => {
+    const pl = new THREE.PointLight('#ff8428', 0, 8.5, 1.8);
+    pl.position.set(0, -50, 0);
+    scene.add(pl);
+    return pl;
+  });
 
   /* ============================================================================
 - ĐỊA HÌNH ĐẢO LỤC ĐỊA & MẶT BIỂN GỢN SÓNG
@@ -2051,6 +2290,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   let routeDots = createRouteDots(THREE, scene, state.territories, cityPositions);
   let regionBundle = createTerritoryRegions(THREE, scene, state.territories, cityPositions, config);
   const livingProps = createLivingWorldProps(THREE, scene, state.territories);
+  const particleSystem = createBattleParticleSystem(THREE, scene);
 
   const sharedFortMats = createFortressSharedMaterials(THREE);
   const groundBlendMat = createFortressGroundBlend(THREE);
@@ -2227,9 +2467,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   buildCityVisuals();
 
   /* ============================================================================
-- TRẠNG THÁI CHƠI, DO THÁM & GOM QUÂN
+- TRẠNG THÁI CHƠI, DO THÁM, GOM QUÂN & HIỆU ỨNG CHIẾN TRẬN
 - ========================================================================== */
   const scoutedTimers = new Map();
+  const siegeBurnTimers = new Map();
+  let dayNightMode = 'auto'; // 'auto' | 'day' | 'night'
   let modalCityId = null;
   let interiorCityId = null;
   let pendingAttack = null;
@@ -2238,6 +2480,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   let lastActionRef = null;
   let lastBotActionRef = null;
   let winnerAnnounced = false;
+
+  function triggerSiegeBurn(cityId, durationSec = 5.5) {
+    if (!cityId) return;
+    siegeBurnTimers.set(cityId, performance.now() + durationSec * 1000);
+  }
 
   function isCityScouted(city) {
     if (!city) return false;
@@ -2360,13 +2607,15 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   }
 
   /* ============================================================================
-- HIỂN THỊ QUÂN HÀNH QUÂN & NÔNG DÂN 3D
+- HIỂN THỊ QUÂN HÀNH QUÂN, NÔNG DÂN & PHÁT HẠT BỤI / LỬA CÔNG THÀNH
 - ========================================================================== */
   const marchVisuals = new Map();
   const workerVisuals = new Map();
 
-  function syncMovingUnits(time) {
+  function syncMovingUnits(time, dt) {
     const activeMarchIds = new Set();
+    const underSiegeCities = new Set();
+
     for (const march of (state.marches || [])) {
       activeMarchIds.add(march.id);
       let vis = marchVisuals.get(march.id);
@@ -2390,13 +2639,28 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         group.add(badge.sprite);
 
         scene.add(group);
-        vis = { group, unitMesh, badge, isCav };
+        vis = { group, unitMesh, badge, isCav, dustAcc: Math.random() * 0.08 };
         marchVisuals.set(march.id, vis);
       }
 
       const t = Math.max(0, Math.min(1, march.elapsed / Math.max(0.05, march.duration)));
-      vis.group.position.set(fromPos.x + (toPos.x - fromPos.x) * t, -0.10, fromPos.z + (toPos.z - fromPos.z) * t);
+      const curX = fromPos.x + (toPos.x - fromPos.x) * t;
+      const curZ = fromPos.z + (toPos.z - fromPos.z) * t;
+      vis.group.position.set(curX, -0.10, curZ);
       vis.unitMesh.rotation.y = Math.atan2(toPos.x - fromPos.x, toPos.z - fromPos.z);
+
+      // Phát hạt bụi đất dưới chân đoàn quân đang hành quân
+      vis.dustAcc += dt;
+      const dustInterval = vis.isCav ? 0.045 : 0.085;
+      if (vis.dustAcc >= dustInterval) {
+        vis.dustAcc = 0;
+        particleSystem.emitMarchDust(curX, curZ, vis.isCav ? 1.5 : 1.0);
+      }
+
+      // Khi đạo quân tấn công áp sát thành địch (>78% quãng đường), thành bốc khói lửa công thành
+      if (!march.isReinforcement && t >= 0.78) {
+        underSiegeCities.add(march.targetId);
+      }
 
       if (vis.isCav && vis.unitMesh.userData.legs) {
         for (const leg of vis.unitMesh.userData.legs) leg.rotation.x = Math.sin(time * 14 + leg.userData.phase) * 0.55;
@@ -2404,6 +2668,19 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         const swing = Math.sin(time * 13) * 0.5;
         vis.unitMesh.userData.leftLeg.rotation.x = swing;
         vis.unitMesh.userData.rightLeg.rotation.x = -swing;
+      }
+    }
+
+    // Phát khói lửa tại các thành đang bị công hãm hoặc vừa giao tranh ác liệt
+    const now = performance.now();
+    for (const city of state.territories) {
+      const burnUntil = siegeBurnTimers.get(city.id) || 0;
+      const isBurning = underSiegeCities.has(city.id) || burnUntil > now;
+      if (isBurning) {
+        const cPos = cityPositions.get(city.id);
+        if (cPos && Math.random() < Math.min(1, dt * 18)) {
+          particleSystem.emitSiegeFireAndSmoke(cPos.x, cPos.z, burnUntil > now);
+        }
       }
     }
 
@@ -2425,7 +2702,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
         const mesh = createSoldier(THREE, unitMats, tool, 1, unitGeo, sharedSkinMats);
         mesh.scale.setScalar(0.64);
         scene.add(mesh);
-        vis = { mesh };
+        vis = { mesh, dustAcc: Math.random() * 0.12 };
         workerVisuals.set(team.id, vis);
       }
       const home = getTerritory(state, team.sourceId);
@@ -2435,18 +2712,29 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       let wx = sitePos.x;
       let wz = sitePos.z;
+      let moving = false;
       if (team.status === 'travelling') {
+        moving = true;
         const p = Math.max(0, Math.min(1, team.elapsed / Math.max(0.05, team.travelDuration)));
         wx = homePos.x + (sitePos.x - homePos.x) * p;
         wz = homePos.z + (sitePos.z - homePos.z) * p;
         vis.mesh.rotation.y = Math.atan2(sitePos.x - homePos.x, sitePos.z - homePos.z);
       } else if (team.status === 'returning') {
+        moving = true;
         const p = Math.max(0, Math.min(1, team.elapsed / Math.max(0.05, team.travelDuration)));
         wx = sitePos.x + (homePos.x - sitePos.x) * p;
         wz = sitePos.z + (homePos.z - sitePos.z) * p;
         vis.mesh.rotation.y = Math.atan2(homePos.x - sitePos.x, homePos.z - sitePos.z);
       } else if (vis.mesh.userData.tool) {
         vis.mesh.userData.tool.rotation.x = Math.sin(time * 9) * 0.45;
+      }
+
+      if (moving) {
+        vis.dustAcc += dt;
+        if (vis.dustAcc >= 0.15) {
+          vis.dustAcc = 0;
+          particleSystem.emitMarchDust(wx, wz, 0.7);
+        }
       }
       vis.mesh.position.set(wx, -0.10, wz);
     }
@@ -2459,7 +2747,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     }
   }
 
-  function syncCities(time) {
+  function syncCities(time, nightFactor = 0) {
+    // Điều chỉnh độ sáng đuốc & quầng sáng theo mức độ ban đêm
+    sharedFortMats.torchMaterial.emissiveIntensity = 2.0 + nightFactor * 3.8 + Math.sin(time * 12) * 0.45;
+    sharedFortMats.torchGlowSpriteMat.opacity = 0.22 + nightFactor * 0.68;
+
     for (const city of state.territories) {
       const vis = cityVisuals.get(city.id);
       if (!vis) continue;
@@ -2484,6 +2776,14 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       const cloths = vis.fortress.userData.flagCloths || [];
       for (const cloth of cloths) cloth.rotation.y = Math.sin(time * 4.2 + (cloth.userData.wavePhase || 0)) * 0.26;
+
+      // Hiệu ứng lửa đuốc lập lòe
+      const halos = vis.fortress.userData.torchHalos || [];
+      for (let i = 0; i < halos.length; i += 1) {
+        const flicker = (0.52 + nightFactor * 0.34) * (1 + Math.sin(time * 15 + vis.phase + i * 1.9) * 0.14);
+        halos[i].scale.setScalar(flicker);
+      }
+
       vis.patrolGroup.rotation.y = time * 0.38 + vis.phase;
       for (const g of vis.guards) {
         if (g.userData.leftLeg) {
@@ -2509,6 +2809,69 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
       paintLabel(vis.label, city.name, detail, ownerColor(city.owner, config), markerType, isAlly);
     }
+  }
+
+  /* ============================================================================
+- CẬP NHẬT ÁNH SÁNG CHU KỲ NGÀY / ĐÊM & ĐÈN ĐUỐC
+- ========================================================================== */
+  const dayHemiSky = new THREE.Color('#fff8e6');
+  const nightHemiSky = new THREE.Color('#284678');
+  const dayHemiGround = new THREE.Color('#284a36');
+  const nightHemiGround = new THREE.Color('#0c1424');
+  const daySunColor = new THREE.Color('#fff0cf');
+  const moonSunColor = new THREE.Color('#5a86d6');
+
+  function updateDayNightLighting(time) {
+    let nightFactor = 0;
+    if (dayNightMode === 'night') {
+      nightFactor = 1;
+    } else if (dayNightMode === 'day') {
+      nightFactor = 0;
+    } else {
+      // Chu kỳ tự động 120 giây (60s ngày rực rỡ, chuyển hoàng hôn, 60s đêm trăng đuốc sáng)
+      const wave = Math.sin((time / 120) * Math.PI * 2 - Math.PI * 0.35);
+      nightFactor = Math.max(0, Math.min(1, (wave + 0.15) * 1.45));
+    }
+
+    scene.background.copy(daySkyColor).lerp(nightSkyColor, nightFactor);
+    scene.fog.color.copy(dayFogColor).lerp(nightFogColor, nightFactor);
+
+    hemiLight.color.copy(dayHemiSky).lerp(nightHemiSky, nightFactor);
+    hemiLight.groundColor.copy(dayHemiGround).lerp(nightHemiGround, nightFactor);
+    hemiLight.intensity = 0.95 - nightFactor * 0.42;
+
+    sunLight.color.copy(daySunColor).lerp(moonSunColor, nightFactor);
+    sunLight.intensity = 2.05 - nightFactor * 1.42;
+
+    rimLight.intensity = 0.55 + nightFactor * 0.25;
+    livingProps.cloudMat.opacity = 0.24 - nightFactor * 0.15;
+
+    // Đặt 4 nguồn sáng điểm đuốc vào 4 thành trì gần tầm nhìn camera nhất khi trời tối
+    const torchIntensity = nightFactor * (2.6 + Math.sin(time * 14) * 0.35);
+    if (torchIntensity > 0.08) {
+      const nearestCities = state.territories
+        .map((c) => {
+          const p = cityPositions.get(c.id) || { x: 0, z: 0 };
+          return { p, d: Math.hypot(p.x - panX, p.z - panZ) };
+        })
+        .sort((a, b) => a.d - b.d)
+        .slice(0, torchPointLights.length);
+
+      for (let i = 0; i < torchPointLights.length; i += 1) {
+        const pl = torchPointLights[i];
+        const entry = nearestCities[i];
+        if (entry) {
+          pl.position.set(entry.p.x, 1.35, entry.p.z);
+          pl.intensity = torchIntensity;
+        } else {
+          pl.intensity = 0;
+        }
+      }
+    } else {
+      for (const pl of torchPointLights) pl.intensity = 0;
+    }
+
+    return nightFactor;
   }
 
   /* ============================================================================
@@ -3000,9 +3363,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
       setBottomStatus(state.lastAction.message);
       if (state.lastAction.type === 'capture') {
         soundEngine.playVictoryFanfare();
+        triggerSiegeBurn(state.lastAction.targetId, 6.5);
         showToast('Chiếm thành thành công!', state.lastAction.message, 'win', '🚩');
       } else if (state.lastAction.type === 'clash') {
         soundEngine.playBattleClash();
+        triggerSiegeBurn(state.lastAction.targetId, 5.5);
         showToast('Giao tranh ác liệt!', state.lastAction.message, 'lose', '⚔️');
       } else if (state.lastAction.type === 'reinforced') {
         showToast('Hội quân hoàn tất!', state.lastAction.message, 'win', '🛡️');
@@ -3011,6 +3376,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
 
     if (state.lastBotAction && state.lastBotAction !== lastBotActionRef) {
       lastBotActionRef = state.lastBotAction;
+      if (state.lastBotAction.targetId) triggerSiegeBurn(state.lastBotAction.targetId, 5.0);
       if (state.lastBotAction.type === 'capture' && getTerritory(state, state.lastBotAction.targetId)?.owner !== PLAYER_FACTION) {
         soundEngine.playDefeatHorn();
         showToast('Cảnh báo biên giới!', state.lastBotAction.message, 'lose', '🔥');
@@ -3042,6 +3408,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     closeCityInterior();
     closeDeploymentModal();
     scoutedTimers.clear();
+    siegeBurnTimers.clear();
     lastActionRef = null;
     lastBotActionRef = null;
     winnerAnnounced = false;
@@ -3093,7 +3460,21 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     soundEngine.unlock();
     const act = btn.getAttribute('data-act');
 
-    if (act === 'home') {
+    if (act === 'day-night') {
+      if (dayNightMode === 'auto') {
+        dayNightMode = 'night';
+        btn.textContent = '🌙 Đêm';
+        btn.classList.add('night');
+      } else if (dayNightMode === 'night') {
+        dayNightMode = 'day';
+        btn.textContent = '☀️ Ngày';
+        btn.classList.remove('night');
+      } else {
+        dayNightMode = 'auto';
+        btn.textContent = '🌗 Tự động';
+        btn.classList.remove('night');
+      }
+    } else if (act === 'home') {
       const cap = getTerritory(state, state.selectedSource) || state.territories.find((c) => c.owner === PLAYER_FACTION);
       if (cap) {
         const p = worldPosition(cap);
@@ -3461,14 +3842,12 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
   function renderFrame(safeDt) {
     elapsedClock += safeDt;
 
-    // Di chuyển camera bằng bàn phím WASD hoặc phím mũi tên
     const keySpeed = zoom * 0.95 * safeDt;
     if (pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW')) targetPanZ = Math.max(-36, targetPanZ - keySpeed);
     if (pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS')) targetPanZ = Math.min(36, targetPanZ + keySpeed);
     if (pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA')) targetPanX = Math.max(-36, targetPanX - keySpeed);
     if (pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD')) targetPanX = Math.min(36, targetPanX + keySpeed);
 
-    // Sóng nước ven bờ nhấp nhô nhẹ
     shallowLayer.position.y = -0.18 + Math.sin(elapsedClock * 1.4) * 0.012;
 
     if (toastTimer > 0) {
@@ -3487,9 +3866,11 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     camera.position.set(panX, camY, panZ + camZOffset);
     camera.lookAt(panX, -0.1, panZ);
 
+    const nightFactor = updateDayNightLighting(elapsedClock);
     livingProps.updateWind(elapsedClock, safeDt);
-    syncCities(elapsedClock);
-    syncMovingUnits(elapsedClock);
+    syncCities(elapsedClock, nightFactor);
+    syncMovingUnits(elapsedClock, safeDt);
+    particleSystem.update(safeDt);
     syncHud();
 
     renderer.render(scene, camera);
@@ -3510,7 +3891,6 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     renderFrame(safeDt);
   }
 
-  // Vòng lặp tự chạy giúp camera, sóng nước, mây bay, cờ phấp phới luôn mượt 60FPS kể cả khi game.js không tự gọi update()
   let prevRafTime = performance.now();
   function internalLoop(now) {
     if (destroyed) return;
@@ -3538,6 +3918,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4) {
     window.removeEventListener('resize', resize);
     if (resizeObserver) resizeObserver.disconnect();
 
+    particleSystem.dispose();
     livingProps.dispose();
     disposeTerritoryRegions(scene, regionBundle);
     terrainTex.dispose();

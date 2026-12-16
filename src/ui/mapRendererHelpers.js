@@ -43,24 +43,26 @@ export function ownerLabel(factionId) {
   return `PHE ${BOT_LABELS[factionId]?.toUpperCase() || factionId.toUpperCase()}`;
 }
 
+export const WORLD_SCALE = 0.115;
+
 export function worldPosition(entity) {
   const rawX = Number(entity?.x ?? 500);
   const rawY = Number(entity?.y ?? 500);
-  if (Math.abs(rawX) <= 45 && Math.abs(rawY) <= 45) {
+  if (Math.abs(rawX) <= 68 && Math.abs(rawY) <= 68) {
     return { x: rawX, z: rawY };
   }
   if (rawX >= -20 && rawX <= 1020 && rawY >= -20 && rawY <= 1020) {
     return {
-      x: (rawX - 500) * 0.072,
-      z: (rawY - 500) * 0.072
+      x: (rawX - 500) * WORLD_SCALE,
+      z: (rawY - 500) * WORLD_SCALE
     };
   }
-  return { x: rawX * 0.072, z: rawY * 0.072 };
+  return { x: rawX * WORLD_SCALE, z: rawY * WORLD_SCALE };
 }
 
 export function mapPosition(vec3) {
-  const x = Math.max(40, Math.min(960, Math.round(vec3.x / 0.072 + 500)));
-  const y = Math.max(40, Math.min(960, Math.round(vec3.z / 0.072 + 500)));
+  const x = Math.max(40, Math.min(960, Math.round(vec3.x / WORLD_SCALE + 500)));
+  const y = Math.max(40, Math.min(960, Math.round(vec3.z / WORLD_SCALE + 500)));
   return { x, y };
 }
 
@@ -189,8 +191,8 @@ export function computeMarchDuration(sourceCity, targetCity) {
   const a = worldPosition(sourceCity);
   const b = worldPosition(targetCity);
   const worldDist = Math.hypot(b.x - a.x, b.z - a.z);
-  // Balanced RTS travel time: ~4.5s for nearby cities up to ~14.5s across the continent
-  return Number(Math.max(4.5, Math.min(14.5, 3.2 + worldDist * 0.24)).toFixed(1));
+  // Balanced RTS travel time: ~4.5s for nearby cities up to ~15s across the expanded continent
+  return Number(Math.max(4.5, Math.min(15.0, 3.2 + worldDist * 0.15)).toFixed(1));
 }
 
 export function getUpgradeCost(cityLevel) {
@@ -381,12 +383,23 @@ export function createFortressSharedMaterials(THREE) {
   return {
     stone: new THREE.MeshStandardMaterial({ color: '#cfc5b0', roughness: 0.82, metalness: 0.06 }),
     stoneDark: new THREE.MeshStandardMaterial({ color: '#7f7460', roughness: 0.88, metalness: 0.08 }),
+    darkStone: new THREE.MeshStandardMaterial({ color: '#4d4842', roughness: 0.92, metalness: 0.08 }),
+    weatheredStone: new THREE.MeshStandardMaterial({ color: '#787167', roughness: 0.86, metalness: 0.06 }),
+    slateRoof: new THREE.MeshStandardMaterial({ color: '#3b424c', roughness: 0.74, metalness: 0.14 }),
+    timberMat: new THREE.MeshStandardMaterial({ color: '#593d28', roughness: 0.88 }),
+    courtyardMat: new THREE.MeshStandardMaterial({ color: '#6b604e', roughness: 0.95 }),
     plinth: new THREE.MeshStandardMaterial({ color: '#686052', roughness: 0.92 }),
     roof: new THREE.MeshStandardMaterial({ color: '#9e382b', roughness: 0.68, metalness: 0.1 }),
     wood: new THREE.MeshStandardMaterial({ color: '#5c3c22', roughness: 0.86 }),
     goldTrim: new THREE.MeshStandardMaterial({ color: '#f1c40f', metalness: 0.72, roughness: 0.26 }),
     windowGlow: new THREE.MeshBasicMaterial({ color: '#ffeaa7' }),
-    pole: new THREE.MeshStandardMaterial({ color: '#4a301c', roughness: 0.84 })
+    pole: new THREE.MeshStandardMaterial({ color: '#4a301c', roughness: 0.84 }),
+    merlonGeo: new THREE.BoxGeometry(0.075, 0.07, 0.075),
+    motteGeo: new THREE.CylinderGeometry(0.76, 0.88, 0.08, 12),
+    courtyardGeo: new THREE.BoxGeometry(1.06, 0.04, 1.06),
+    gateTowerGeo: new THREE.CylinderGeometry(0.11, 0.125, 0.48, 8),
+    poleGeo: new THREE.CylinderGeometry(0.016, 0.018, 0.48, 5),
+    flagGeo: new THREE.PlaneGeometry(0.36, 0.20)
   };
 }
 
@@ -425,14 +438,14 @@ export function createUnitGeometryCache(THREE) {
 
 // High-detail realistic RTS continent texture with lush meadows, highland ridges, river basins, and earth paths
 export function createFallbackTerrainTexture(THREE, territories = []) {
-  const size = 1024;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
   // Base rich grassland gradient
-  const grad = ctx.createRadialGradient(size * 0.5, size * 0.5, 40, size * 0.5, size * 0.5, size * 0.52);
+  const grad = ctx.createRadialGradient(size * 0.5, size * 0.5, 20, size * 0.5, size * 0.5, size * 0.52);
   grad.addColorStop(0, '#5a8f49');
   grad.addColorStop(0.55, '#4b7e3e');
   grad.addColorStop(0.88, '#3f6e34');
@@ -440,19 +453,19 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Organic elevation & biome patches (highland olive, fertile meadow, mossy forest floor)
-  for (let i = 0; i < 950; i += 1) {
+  // Organic elevation & biome patches (optimized count for instant startup)
+  for (let i = 0; i < 320; i += 1) {
     const nx = Math.sin(i * 12.9898 + 1.3) * 0.5 + 0.5;
     const ny = Math.sin(i * 78.233 + 4.7) * 0.5 + 0.5;
     const x = nx * size;
     const y = ny * size;
-    const r = 10 + (i % 28);
+    const r = 8 + (i % 18);
     if (i % 3 === 0) {
-      ctx.fillStyle = 'rgba(118, 166, 78, 0.13)';
+      ctx.fillStyle = 'rgba(118, 166, 78, 0.14)';
     } else if (i % 3 === 1) {
-      ctx.fillStyle = 'rgba(42, 74, 34, 0.14)';
+      ctx.fillStyle = 'rgba(42, 74, 34, 0.15)';
     } else {
-      ctx.fillStyle = 'rgba(122, 112, 72, 0.08)';
+      ctx.fillStyle = 'rgba(122, 112, 72, 0.09)';
     }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -461,27 +474,27 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
 
   // Subtle contour ridges for RTS topographic realism
   ctx.strokeStyle = 'rgba(34, 62, 28, 0.16)';
-  ctx.lineWidth = 2;
-  for (let c = 0; c < 18; c += 1) {
+  ctx.lineWidth = 1.5;
+  for (let c = 0; c < 14; c += 1) {
     const cx = (Math.sin(c * 9.13) * 0.35 + 0.5) * size;
     const cy = (Math.cos(c * 7.41) * 0.35 + 0.5) * size;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 38 + (c % 5) * 18, 24 + (c % 4) * 14, c * 0.4, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 22 + (c % 5) * 10, 14 + (c % 4) * 8, c * 0.4, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   // Dirt clearing pads under each city
   for (const city of territories || []) {
     const wp = worldPosition(city);
-    const u = (wp.x / 82 + 0.5) * size;
-    const v = (wp.z / 82 + 0.5) * size;
-    const padGrad = ctx.createRadialGradient(u, v, 3, u, v, 24);
+    const u = (wp.x / 128 + 0.5) * size;
+    const v = (wp.z / 128 + 0.5) * size;
+    const padGrad = ctx.createRadialGradient(u, v, 2, u, v, 14);
     padGrad.addColorStop(0, 'rgba(138, 122, 86, 0.68)');
     padGrad.addColorStop(0.65, 'rgba(115, 108, 74, 0.32)');
     padGrad.addColorStop(1, 'rgba(115, 108, 74, 0)');
     ctx.fillStyle = padGrad;
     ctx.beginPath();
-    ctx.arc(u, v, 24, 0, Math.PI * 2);
+    ctx.arc(u, v, 14, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -493,7 +506,7 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
 }
 
 export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0, material }) {
-  const segments = 128;
+  const segments = 72;
   const geo = new THREE.CircleGeometry(1, segments);
   geo.rotateX(-Math.PI / 2);
 
@@ -506,9 +519,9 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
       const r = Math.hypot(vx, vz);
       const a = Math.atan2(vz, vx);
       const wobble = 1
-        + 0.035 * Math.sin(a * 5 + phase)
-        + 0.022 * Math.cos(a * 3 - phase)
-        + 0.012 * Math.sin(a * 9 + phase * 1.7);
+        + 0.032 * Math.sin(a * 5 + phase)
+        + 0.02 * Math.cos(a * 3 - phase)
+        + 0.01 * Math.sin(a * 9 + phase * 1.7);
       const wx = vx * radiusX * wobble;
       const wz = vz * radiusZ * wobble;
       posAttr.setXYZ(i, wx, 0, wz);
@@ -516,7 +529,7 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
         if (r < 0.0001) {
           uvAttr.setXY(i, 0.5, 0.5);
         } else {
-          uvAttr.setXY(i, wx / 82 + 0.5, 1 - (wz / 82 + 0.5));
+          uvAttr.setXY(i, wx / 128 + 0.5, 1 - (wz / 128 + 0.5));
         }
       }
     }
@@ -571,8 +584,8 @@ function clipPolygonHalfPlane(poly, midX, midZ, normX, normZ) {
 // Builds true Voronoi territory cells & crisp RTS border lines for every fortress on the island
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const islandRadius = 38.8;
-  const baseSegments = 28;
+  const islandRadius = 60.4;
+  const baseSegments = 24;
   const baseIslandPoly = [];
   for (let i = 0; i < baseSegments; i += 1) {
     const a = (i / baseSegments) * Math.PI * 2;
@@ -584,8 +597,8 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
     let cell = baseIslandPoly.map((p) => ({ x: p.x, z: p.z }));
 
     // Cap maximum influence radius so isolated cities still have a realistic provincial border
-    const maxProvRadius = 7.4;
-    const octSides = 12;
+    const maxProvRadius = 11.4;
+    const octSides = 10;
     for (let s = 0; s < octSides; s += 1) {
       const a = (s / octSides) * Math.PI * 2;
       const nx = Math.cos(a);
@@ -609,12 +622,12 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
 
     if (cell.length < 3) continue;
 
-    // Slightly inset polygon by 0.06 units so neighboring border lines sit cleanly side-by-side
+    // Slightly inset polygon so neighboring border lines sit cleanly side-by-side
     const insetCell = cell.map((pt) => {
       const vx = pos.x - pt.x;
       const vz = pos.z - pt.z;
       const d = Math.max(0.01, Math.hypot(vx, vz));
-      return { x: pt.x + (vx / d) * 0.05, z: pt.z + (vz / d) * 0.05 };
+      return { x: pt.x + (vx / d) * 0.08, z: pt.z + (vz / d) * 0.08 };
     });
 
     const shape = new THREE.Shape();
@@ -653,23 +666,7 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
     const border = new THREE.LineLoop(borderGeo, borderMat);
     scene.add(border);
 
-    // Secondary inner glow border for owned territories
-    const innerCell = insetCell.map((pt) => {
-      const vx = pos.x - pt.x;
-      const vz = pos.z - pt.z;
-      const d = Math.max(0.01, Math.hypot(vx, vz));
-      return new THREE.Vector3(pt.x + (vx / d) * 0.11, -0.105, pt.z + (vz / d) * 0.11);
-    });
-    const innerBorderGeo = new THREE.BufferGeometry().setFromPoints(innerCell);
-    const innerBorderMat = new THREE.LineBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: isNeutral ? 0.08 : 0.28
-    });
-    const innerBorder = new THREE.LineLoop(innerBorderGeo, innerBorderMat);
-    scene.add(innerBorder);
-
-    regions.set(city.id, { fill, border, innerBorder, owner: city.owner });
+    regions.set(city.id, { fill, border, owner: city.owner });
   }
   return regions;
 }
@@ -684,9 +681,6 @@ export function updateTerritoryRegionOwner(regions, cityId, owner, tint) {
   entry.fill.material.opacity = isNeutral ? 0.03 : isPlayer ? 0.17 : 0.14;
   entry.border.material.color.set(isNeutral ? '#d5d8dc' : tint);
   entry.border.material.opacity = isNeutral ? 0.35 : 0.92;
-  if (entry.innerBorder) {
-    entry.innerBorder.material.opacity = isNeutral ? 0.08 : 0.32;
-  }
 }
 
 export function disposeTerritoryRegions(scene, regions) {
@@ -694,15 +688,10 @@ export function disposeTerritoryRegions(scene, regions) {
   for (const entry of regions.values()) {
     scene.remove(entry.fill);
     scene.remove(entry.border);
-    if (entry.innerBorder) scene.remove(entry.innerBorder);
     entry.fill.geometry.dispose();
     entry.fill.material.dispose();
     entry.border.geometry.dispose();
     entry.border.material.dispose();
-    if (entry.innerBorder) {
-      entry.innerBorder.geometry.dispose();
-      entry.innerBorder.material.dispose();
-    }
   }
   regions.clear();
 }
@@ -760,15 +749,25 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
   const courtyardMat = new THREE.MeshStandardMaterial({ color: '#6b604e', roughness: 0.95 });
 
   // Outer earthen & cobblestone motte (hillock base)
-  const motte = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 0.08, 16), darkStone);
+// Realistic medieval stone citadel reusing shared materials & geometries for 60fps performance
+export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const flagCloths = [];
+  const lvl = Math.max(1, Math.floor(level || 1));
+
+  const { darkStone, weatheredStone, slateRoof, timberMat, courtyardMat } = sharedMats;
+
+  // Outer earthen & cobblestone motte (hillock base)
+  const motte = new THREE.Mesh(sharedMats.motteGeo, darkStone);
   motte.position.set(0, 0.04, 0);
   body.add(motte);
 
-  const courtyard = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 1.06), courtyardMat);
+  const courtyard = new THREE.Mesh(sharedMats.courtyardGeo, courtyardMat);
   courtyard.position.set(0, 0.09, 0);
   body.add(courtyard);
 
-  // Thick stone curtain walls with stone buttresses
+  // Thick stone curtain walls
   const wallHeight = 0.34;
   const wallSegments = [
     { w: 1.04, d: 0.13, x: 0, z: -0.47 },
@@ -783,25 +782,24 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
     body.add(wall);
   }
 
-  // Stone battlements (merlons) along all walls
-  const merlonGeo = new THREE.BoxGeometry(0.075, 0.07, 0.075);
-  for (let mx = -0.40; mx <= 0.40; mx += 0.20) {
-    const mBack = new THREE.Mesh(merlonGeo, darkStone);
+  // Stone battlements (merlons) along walls using shared geometry
+  for (let mx = -0.36; mx <= 0.36; mx += 0.36) {
+    const mBack = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
     mBack.position.set(mx, 0.455, -0.47);
     body.add(mBack);
   }
-  for (let mz = -0.32; mz <= 0.32; mz += 0.21) {
-    const mLeft = new THREE.Mesh(merlonGeo, darkStone);
+  for (let mz = -0.28; mz <= 0.28; mz += 0.28) {
+    const mLeft = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
     mLeft.position.set(-0.47, 0.455, mz);
-    const mRight = new THREE.Mesh(merlonGeo, darkStone);
+    const mRight = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
     mRight.position.set(0.47, 0.455, mz);
     body.add(mLeft, mRight);
   }
 
   // Heavy twin-tower barbican gatehouse with iron portcullis & timber bridge
-  const gateL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.48, 10), darkStone);
+  const gateL = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
   gateL.position.set(-0.18, 0.32, 0.49);
-  const gateR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.48, 10), darkStone);
+  const gateR = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
   gateR.position.set(0.18, 0.32, 0.49);
   const gateArch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.22), weatheredStone);
   gateArch.position.set(0, 0.49, 0.49);
@@ -813,44 +811,34 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
 
   // Four round stone corner bastions with slate conical roofs
   const towerHeight = lvl >= 4 ? 0.64 : lvl >= 2 ? 0.52 : 0.42;
+  const bastionGeo = new THREE.CylinderGeometry(0.125, 0.145, towerHeight, 8);
+  const capGeo = new THREE.ConeGeometry(0.16, 0.22, 8);
   for (const [tx, tz] of [[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, towerHeight, 12), darkStone);
+    const tower = new THREE.Mesh(bastionGeo, darkStone);
     tower.position.set(tx, 0.08 + towerHeight * 0.5, tz);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.135, 0.05, 12), weatheredStone);
-    rim.position.set(tx, 0.08 + towerHeight + 0.02, tz);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 12), slateRoof);
-    cap.position.set(tx, 0.08 + towerHeight + 0.15, tz);
-    body.add(tower, rim, cap);
+    const cap = new THREE.Mesh(capGeo, slateRoof);
+    cap.position.set(tx, 0.08 + towerHeight + 0.11, tz);
+    body.add(tower, cap);
   }
-
-  // Inner garrison barracks hall inside the courtyard
-  const hall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.34), timberMat);
-  hall.position.set(-0.26, 0.20, -0.14);
-  const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 4), slateRoof);
-  hallRoof.rotation.y = Math.PI / 4;
-  hallRoof.position.set(-0.26, 0.38, -0.14);
-  body.add(hall, hallRoof);
 
   // Central stone donjon (keep) with pitched slate roof & warm lit arrow-slits
   const keepHeight = lvl >= 5 ? 0.92 : lvl >= 3 ? 0.74 : 0.58;
   const keepWidth = lvl >= 4 ? 0.52 : 0.44;
-  const keepBase = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.06, 0.14, keepWidth + 0.06), darkStone);
-  keepBase.position.set(0.06, 0.15, -0.06);
   const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), weatheredStone);
-  keep.position.set(0.06, 0.08 + keepHeight * 0.5, -0.06);
+  keep.position.set(0.04, 0.08 + keepHeight * 0.5, -0.05);
   const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.015, 0.055, keepWidth * 0.45), sharedMats.windowGlow);
-  windowStrip.position.set(0.06, 0.08 + keepHeight * 0.68, -0.06);
+  windowStrip.position.set(0.04, 0.08 + keepHeight * 0.68, -0.05);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.84, 0.36, 4), slateRoof);
   roof.rotation.y = Math.PI / 4;
-  roof.position.set(0.06, 0.08 + keepHeight + 0.18, -0.06);
-  body.add(keepBase, keep, windowStrip, roof);
+  roof.position.set(0.04, 0.08 + keepHeight + 0.18, -0.05);
+  body.add(keep, windowStrip, roof);
 
   // Faction war banner flying atop the keep
   const poleY = 0.08 + keepHeight + 0.34;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.48, 6), sharedMats.pole);
-  pole.position.set(0.06, poleY + 0.24, -0.06);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.20), flagMat);
-  flag.position.set(0.24, poleY + 0.36, -0.06);
+  const pole = new THREE.Mesh(sharedMats.poleGeo, sharedMats.pole);
+  pole.position.set(0.04, poleY + 0.24, -0.05);
+  const flag = new THREE.Mesh(sharedMats.flagGeo, flagMat);
+  flag.position.set(0.22, poleY + 0.36, -0.05);
   flag.userData.wavePhase = (lvl * 1.1) % 6.28;
   flagCloths.push(flag);
   body.add(pole, flag);
@@ -858,6 +846,7 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
   root.add(body);
   root.userData.body = body;
   root.userData.flagCloths = flagCloths;
+  root.userData.flagMesh = flag;
   return root;
 }
 
@@ -933,6 +922,7 @@ export function createSoldier(THREE, mats, toolType = 'spear', barracksLevel = 1
   root.userData.rightLeg = rightLeg;
   root.userData.leftArm = leftArm;
   root.userData.rightArm = rightArm;
+  root.userData.torsoMesh = torso;
   return root;
 }
 
@@ -1063,7 +1053,7 @@ export function paintLabel(label, title, subtitle, tint, actionMarker = null, is
 export function disposeObjectTree(root, skipMatSet = null) {
   if (!root) return;
   root.traverse((obj) => {
-    if (obj.geometry) obj.geometry.dispose();
+    if (obj.geometry && !obj.geometry.userData?.shared) obj.geometry.dispose();
     if (obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
@@ -1080,12 +1070,12 @@ export function addStyle(root) {
     .vc-hud button, .vc-hud input { pointer-events:auto; font-family:inherit; }
     .vc-top { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:min(680px, calc(100% - 16px)); display:flex; flex-direction:column; gap:5px; }
     .vc-headrow { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-    .vc-title { margin:0; font-size:14px; font-weight:900; letter-spacing:0.5px; color:#ffeaa7; text-shadow:0 2px 6px rgba(0,0,0,0.8); white-space:nowrap; }
+    .vc-title { margin:0; font-size:14px; font-weight:900; letter-spacing:0.5px; color:#ffeaa7; text-shadow:0 2px 6px rgba(0,0,0,0.85); white-space:nowrap; }
     .vc-head-controls { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
-    .vc-mini-ctrl { background:rgba(15,23,42,0.88); color:#f8fafc; border:1px solid rgba(255,255,255,0.22); border-radius:9px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 10px rgba(0,0,0,0.35); }
+    .vc-mini-ctrl { background:rgba(15,23,42,0.92); color:#f8fafc; border:1px solid rgba(255,255,255,0.22); border-radius:9px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 3px 8px rgba(0,0,0,0.35); }
     .vc-mini-ctrl:active { transform:scale(0.96); }
     .vc-mini-ctrl.restart { background:linear-gradient(135deg,#b45309,#d97706); border-color:#fcd34d; color:#fff; }
-    .vc-card { background:rgba(15,23,42,0.88); border:1px solid rgba(255,255,255,0.14); border-radius:11px; backdrop-filter:blur(6px); box-shadow:0 6px 18px rgba(0,0,0,0.38); }
+    .vc-card { background:rgba(15,23,42,0.92); border:1px solid rgba(255,255,255,0.16); border-radius:11px; box-shadow:0 4px 14px rgba(0,0,0,0.4); }
     .vc-stats { display:grid; grid-template-columns:repeat(4,1fr); padding:5px 6px; gap:4px; text-align:center; }
     .vc-stat { display:flex; flex-direction:column; align-items:center; justify-content:center; background:transparent; border:none; color:inherit; padding:2px; border-radius:7px; }
     .vc-stat b { font-size:12px; color:#fff; }
@@ -1095,19 +1085,20 @@ export function addStyle(root) {
     .vc-resources { display:flex; justify-content:space-around; padding:4px 8px; font-size:11px; }
     .vc-resource { display:flex; align-items:center; gap:4px; }
     .vc-map-legend { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10px; padding:0 2px; text-shadow:0 1px 4px rgba(0,0,0,0.85); }
-    .vc-regen-pill { background:rgba(15,23,42,0.88); padding:3px 8px; border-radius:999px; border:1px solid rgba(52,211,153,0.45); color:#6ee7b7; font-weight:800; }
-    .vc-legend-dots { display:flex; gap:7px; background:rgba(15,23,42,0.82); padding:3px 8px; border-radius:999px; }
-    .vc-attack-banner { display:none; align-items:center; justify-content:space-between; gap:8px; background:linear-gradient(135deg,rgba(185,28,28,0.95),rgba(220,38,38,0.95)); border:1px solid #fca5a5; border-radius:10px; padding:7px 10px; font-size:11px; font-weight:800; box-shadow:0 6px 18px rgba(185,28,28,0.45); pointer-events:auto; }
+    .vc-regen-pill { background:rgba(15,23,42,0.92); padding:3px 8px; border-radius:999px; border:1px solid rgba(52,211,153,0.45); color:#6ee7b7; font-weight:800; }
+    .vc-legend-dots { display:flex; gap:7px; background:rgba(15,23,42,0.88); padding:3px 8px; border-radius:999px; }
+    .vc-attack-banner { display:none; align-items:center; justify-content:space-between; gap:8px; background:linear-gradient(135deg,#991b1b,#dc2626); border:2px solid #fca5a5; border-radius:10px; padding:8px 11px; font-size:11px; font-weight:900; box-shadow:0 6px 18px rgba(185,28,28,0.55); pointer-events:auto; }
     .vc-attack-banner.show { display:flex; }
-    .vc-attack-banner button { background:#fff; color:#991b1b; border:none; border-radius:7px; padding:4px 9px; font-weight:900; font-size:10px; cursor:pointer; }
-    .vc-battle-toast { display:none; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(6,78,59,0.94); border:1px solid #6ee7b7; box-shadow:0 8px 20px rgba(0,0,0,0.45); }
-    .vc-battle-toast.lose { background:rgba(127,29,29,0.94); border-color:#fca5a5; }
+    .vc-attack-banner button { background:#fff; color:#991b1b; border:none; border-radius:7px; padding:5px 10px; font-weight:900; font-size:11px; cursor:pointer; flex-shrink:0; }
+    .vc-battle-toast { display:none; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(6,78,59,0.96); border:1px solid #6ee7b7; box-shadow:0 6px 16px rgba(0,0,0,0.45); }
+    .vc-battle-toast.lose { background:rgba(127,29,29,0.96); border-color:#fca5a5; }
     .vc-battle-toast.show { display:flex; }
     .vc-bt-icon { font-size:18px; }
     .vc-bt-title { font-size:11px; font-weight:900; }
     .vc-bt-desc { font-size:10px; color:#e2e8f0; }
 
-    .vc-bottom { position:absolute; left:50%; transform:translateX(-50%); bottom:10px; width:min(540px, calc(100% - 20px)); padding:8px 11px; display:flex; flex-direction:column; gap:6px; pointer-events:auto; }
+    .vc-bottom { position:absolute; left:50%; transform:translateX(-50%); bottom:10px; width:min(540px, calc(100% - 20px)); padding:8px 11px; display:flex; flex-direction:column; gap:6px; pointer-events:auto; transition:border-color 0.15s; }
+    .vc-bottom.attacking { border-color:#ff7675; background:rgba(45,14,18,0.94); }
     .vc-capital-action { display:none; width:100%; background:#991b1b; color:#fff; border:1px solid #fca5a5; border-radius:8px; padding:5px 8px; font-size:10px; font-weight:800; cursor:pointer; }
     .vc-capital-action.visible { display:block; }
     .vc-bottom-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -1127,10 +1118,9 @@ export function addStyle(root) {
       .vc-bottom { bottom:8px; padding:7px 9px; }
       .vc-enter-main-btn { padding:7px 10px; font-size:10px; }
     }
-    .vc-city-modal, .vc-scoreboard, .vc-deployment, .vc-capital-confirm, .vc-restart-confirm { position:fixed; inset:0; background:rgba(2,6,23,0.72); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; pointer-events:auto; }
+    .vc-city-modal, .vc-scoreboard, .vc-deployment, .vc-capital-confirm, .vc-restart-confirm { position:fixed; inset:0; background:rgba(2,6,23,0.78); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; pointer-events:auto; }
     .vc-city-modal.show, .vc-scoreboard.show, .vc-deployment.show, .vc-capital-confirm.show, .vc-restart-confirm.show { display:flex; }
-    .vc-ml-card, .vc-deploy-card, .vc-scorecard, .vc-capital-card { width:100%; max-width:420px; background:#0f172a; border:1px solid rgba(255,255,255,0.18); border-radius:16px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.65); display:flex; flex-direction:column; gap:10px; }
-    .vc-ml-head, .vc-deploy-head, .vc-scorehead { display:flex; align-items:center; justify-content:space-between; }
+    .vc-ml-card, .vc-deploy-card, .vc-scorecard, .vc-capital-card { width:100%; max-width:420px; background:#0f172a; border:1px solid rgba(255,255,255,0.18); border-radius:16px; padding:14px; box-shadow:0 14px 32px rgba(0,0,0,0.65); display:flex; flex-direction:column; gap:10px; }
     .vc-ml-badge { font-size:10px; font-weight:900; padding:3px 8px; border-radius:999px; display:inline-block; }
     .vc-ml-title, .vc-deploy-title { margin:4px 0 0; font-size:17px; font-weight:900; color:#fff; }
     .vc-ml-close, .vc-deploy-close, .vc-scoreclose { background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:8px; padding:5px 10px; font-size:14px; font-weight:800; cursor:pointer; }

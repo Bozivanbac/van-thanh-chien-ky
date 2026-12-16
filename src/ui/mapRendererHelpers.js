@@ -506,100 +506,13 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
 }
 
 export function createLake(THREE, scene, x, z, rx, rz, sandMat, waterMat) {
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(1, 24), sandMat);
-  sand.rotation.x = -Math.PI / 2;
-  sand.position.set(x, -0.115, z);
-  sand.scale.set(rx * 1.22, rz * 1.22, 1);
-  scene.add(sand);
-
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 24), waterMat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(x, -0.102, z);
-  water.scale.set(rx, rz, 1);
-  scene.add(water);
+  // Disabled artificial oval lakes so the satellite terrain artwork shows cleanly
+  return null;
 }
 
-// Natural RTS mountain ridges & woodland clusters placed away from cities and routes
 export function createMapScenery(THREE, scene, territories, resourceSites) {
-  const group = new THREE.Group();
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#78756e', roughness: 0.92, flatShading: true });
-  const rockPeakMat = new THREE.MeshStandardMaterial({ color: '#9c988e', roughness: 0.85, flatShading: true });
-  const pineDark = new THREE.MeshStandardMaterial({ color: '#285435', roughness: 0.88 });
-  const pineLight = new THREE.MeshStandardMaterial({ color: '#3b6e44', roughness: 0.84 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c3d28', roughness: 0.95 });
-
-  const occupied = [
-    ...territories.map((c) => worldPosition(c)),
-    ...resourceSites.map((s) => worldPosition(s))
-  ];
-
-  function isClear(wx, wz, minDist) {
-    if (Math.hypot(wx, wz) > 35.5) return false;
-    for (const p of occupied) {
-      if (Math.hypot(wx - p.x, wz - p.z) < minDist) return false;
-    }
-    return true;
-  }
-
-  // Faceted RTS hills / rocky outcrops
-  const hillGeo = new THREE.ConeGeometry(1, 1, 6);
-  for (let i = 0; i < 42; i += 1) {
-    const angle = i * 2.39996;
-    const rad = 6 + ((i * 7.3) % 29);
-    const hx = Math.cos(angle) * rad;
-    const hz = Math.sin(angle) * rad;
-    if (!isClear(hx, hz, 3.2)) continue;
-
-    const cluster = new THREE.Group();
-    cluster.position.set(hx, -0.12, hz);
-    const mainR = 0.85 + (i % 4) * 0.25;
-    const mainH = 0.65 + (i % 3) * 0.28;
-    const mainHill = new THREE.Mesh(hillGeo, i % 2 === 0 ? rockMat : rockPeakMat);
-    mainHill.scale.set(mainR, mainH, mainR * 0.88);
-    mainHill.position.y = mainH * 0.45;
-    mainHill.rotation.y = i * 0.7;
-    cluster.add(mainHill);
-
-    const subHill = new THREE.Mesh(hillGeo, rockMat);
-    subHill.scale.set(mainR * 0.68, mainH * 0.65, mainR * 0.68);
-    subHill.position.set(mainR * 0.55, mainH * 0.3, mainR * 0.25);
-    subHill.rotation.y = i * 1.3;
-    cluster.add(subHill);
-
-    group.add(cluster);
-    occupied.push({ x: hx, z: hz });
-  }
-
-  // Decorative forest groves across the continent
-  const trunkGeo = new THREE.CylinderGeometry(0.04, 0.06, 0.24, 5);
-  const coneGeo = new THREE.ConeGeometry(0.22, 0.44, 6);
-  for (let i = 0; i < 110; i += 1) {
-    const angle = i * 1.732 + 0.5;
-    const rad = 3.5 + ((i * 11.7) % 33.5);
-    const tx = Math.cos(angle) * rad;
-    const tz = Math.sin(angle) * rad;
-    if (!isClear(tx, tz, 2.3)) continue;
-
-    const grove = new THREE.Group();
-    grove.position.set(tx, -0.12, tz);
-    const count = 2 + (i % 3);
-    for (let t = 0; t < count; t += 1) {
-      const ox = (t - 1) * 0.26 + Math.sin(i + t) * 0.08;
-      const oz = Math.cos(i * 2 + t) * 0.22;
-      const sc = 0.75 + ((i + t) % 3) * 0.18;
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.set(ox, 0.12 * sc, oz);
-      trunk.scale.setScalar(sc);
-      const crown = new THREE.Mesh(coneGeo, (i + t) % 2 === 0 ? pineDark : pineLight);
-      crown.position.set(ox, 0.36 * sc, oz);
-      crown.scale.setScalar(sc);
-      grove.add(trunk, crown);
-    }
-    group.add(grove);
-  }
-
-  scene.add(group);
-  return group;
+  // Removed low-poly gray rock cones and scattered mini-trees that cluttered the satellite terrain
+  return new THREE.Group();
 }
 
 // Clip a convex polygon against half-plane: dot(p - mid, normal) <= 0
@@ -814,98 +727,121 @@ export function createFortressGroundBlend(THREE) {
   canvas.width = 64;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(32, 32, 6, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(126, 110, 76, 0.62)');
-  grad.addColorStop(1, 'rgba(126, 110, 76, 0)');
+  const grad = ctx.createRadialGradient(32, 32, 8, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(54, 48, 38, 0.72)');
+  grad.addColorStop(0.55, 'rgba(72, 64, 50, 0.35)');
+  grad.addColorStop(1, 'rgba(72, 64, 50, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   const map = new THREE.CanvasTexture(canvas);
   return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
 }
 
-// Detailed RTS fortress with stone foundation plinth, battlements, gatehouse, watchtowers & keep
+// Realistic medieval stone citadel with octagonal/square ramparts, corner bastions, timber courtyard, and multi-tiered stone keep
 export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const flagCloths = [];
   const lvl = Math.max(1, Math.floor(level || 1));
 
-  // Stone terrace foundation
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 1.22), sharedMats.plinth);
-  plinth.position.set(0, 0.04, 0);
-  body.add(plinth);
+  const darkStone = new THREE.MeshStandardMaterial({ color: '#4d4842', roughness: 0.92, metalness: 0.08 });
+  const weatheredStone = new THREE.MeshStandardMaterial({ color: '#787167', roughness: 0.86, metalness: 0.06 });
+  const slateRoof = new THREE.MeshStandardMaterial({ color: '#3b424c', roughness: 0.74, metalness: 0.14 });
+  const timberMat = new THREE.MeshStandardMaterial({ color: '#593d28', roughness: 0.88 });
+  const courtyardMat = new THREE.MeshStandardMaterial({ color: '#6b604e', roughness: 0.95 });
 
-  // Outer curtain walls
-  const wallHeight = 0.36;
+  // Outer earthen & cobblestone motte (hillock base)
+  const motte = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 0.08, 16), darkStone);
+  motte.position.set(0, 0.04, 0);
+  body.add(motte);
+
+  const courtyard = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 1.06), courtyardMat);
+  courtyard.position.set(0, 0.09, 0);
+  body.add(courtyard);
+
+  // Thick stone curtain walls with stone buttresses
+  const wallHeight = 0.34;
   const wallSegments = [
-    { w: 1.08, d: 0.12, x: 0, z: -0.48 },
-    { w: 0.35, d: 0.12, x: -0.36, z: 0.48 },
-    { w: 0.35, d: 0.12, x: 0.36, z: 0.48 },
-    { w: 0.12, d: 1.08, x: -0.48, z: 0 },
-    { w: 0.12, d: 1.08, x: 0.48, z: 0 }
+    { w: 1.04, d: 0.13, x: 0, z: -0.47 },
+    { w: 0.32, d: 0.13, x: -0.36, z: 0.47 },
+    { w: 0.32, d: 0.13, x: 0.36, z: 0.47 },
+    { w: 0.13, d: 1.04, x: -0.47, z: 0 },
+    { w: 0.13, d: 1.04, x: 0.47, z: 0 }
   ];
   for (const seg of wallSegments) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, wallHeight, seg.d), sharedMats.stone);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, wallHeight, seg.d), weatheredStone);
     wall.position.set(seg.x, 0.08 + wallHeight * 0.5, seg.z);
     body.add(wall);
   }
 
-  // Crenellations / battlements along the back and side walls
-  const merlonGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
-  for (let mx = -0.42; mx <= 0.42; mx += 0.21) {
-    const mBack = new THREE.Mesh(merlonGeo, sharedMats.stoneDark);
-    mBack.position.set(mx, 0.48, -0.48);
+  // Stone battlements (merlons) along all walls
+  const merlonGeo = new THREE.BoxGeometry(0.075, 0.07, 0.075);
+  for (let mx = -0.40; mx <= 0.40; mx += 0.20) {
+    const mBack = new THREE.Mesh(merlonGeo, darkStone);
+    mBack.position.set(mx, 0.455, -0.47);
     body.add(mBack);
   }
-  for (let mz = -0.34; mz <= 0.34; mz += 0.22) {
-    const mLeft = new THREE.Mesh(merlonGeo, sharedMats.stoneDark);
-    mLeft.position.set(-0.48, 0.48, mz);
-    const mRight = new THREE.Mesh(merlonGeo, sharedMats.stoneDark);
-    mRight.position.set(0.48, 0.48, mz);
+  for (let mz = -0.32; mz <= 0.32; mz += 0.21) {
+    const mLeft = new THREE.Mesh(merlonGeo, darkStone);
+    mLeft.position.set(-0.47, 0.455, mz);
+    const mRight = new THREE.Mesh(merlonGeo, darkStone);
+    mRight.position.set(0.47, 0.455, mz);
     body.add(mLeft, mRight);
   }
 
-  // Front gatehouse arch & wooden portcullis
-  const gateL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.46, 0.22), sharedMats.stoneDark);
-  gateL.position.set(-0.18, 0.31, 0.5);
-  const gateR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.46, 0.22), sharedMats.stoneDark);
-  gateR.position.set(0.18, 0.31, 0.5);
-  const gateTop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.24), sharedMats.wood);
-  gateTop.position.set(0, 0.51, 0.5);
-  const gateRoof = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.28), sharedMats.roof);
-  gateRoof.position.set(0, 0.6, 0.5);
-  body.add(gateL, gateR, gateTop, gateRoof);
+  // Heavy twin-tower barbican gatehouse with iron portcullis & timber bridge
+  const gateL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.48, 10), darkStone);
+  gateL.position.set(-0.18, 0.32, 0.49);
+  const gateR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.48, 10), darkStone);
+  gateR.position.set(0.18, 0.32, 0.49);
+  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.22), weatheredStone);
+  gateArch.position.set(0, 0.49, 0.49);
+  const portcullis = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.04), darkStone);
+  portcullis.position.set(0, 0.26, 0.48);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), timberMat);
+  bridge.position.set(0, 0.09, 0.62);
+  body.add(gateL, gateR, gateArch, portcullis, bridge);
 
-  // Corner watchtowers for level >= 2
-  if (lvl >= 2) {
-    const towerHeight = lvl >= 4 ? 0.68 : 0.54;
-    for (const [tx, tz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, towerHeight, 8), sharedMats.stoneDark);
-      tower.position.set(tx, 0.08 + towerHeight * 0.5, tz);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.24, 8), sharedMats.roof);
-      cap.position.set(tx, 0.08 + towerHeight + 0.12, tz);
-      body.add(tower, cap);
-    }
+  // Four round stone corner bastions with slate conical roofs
+  const towerHeight = lvl >= 4 ? 0.64 : lvl >= 2 ? 0.52 : 0.42;
+  for (const [tx, tz] of [[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]]) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, towerHeight, 12), darkStone);
+    tower.position.set(tx, 0.08 + towerHeight * 0.5, tz);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.135, 0.05, 12), weatheredStone);
+    rim.position.set(tx, 0.08 + towerHeight + 0.02, tz);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 12), slateRoof);
+    cap.position.set(tx, 0.08 + towerHeight + 0.15, tz);
+    body.add(tower, rim, cap);
   }
 
-  // Central citadel keep with warm lit windows
-  const keepHeight = lvl >= 5 ? 0.96 : lvl >= 3 ? 0.76 : 0.6;
-  const keepWidth = lvl >= 4 ? 0.56 : 0.46;
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), sharedMats.stone);
-  keep.position.set(0, 0.08 + keepHeight * 0.5, -0.05);
-  const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.02, 0.07, keepWidth * 0.55), sharedMats.windowGlow);
-  windowStrip.position.set(0, 0.08 + keepHeight * 0.68, -0.05);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.86, 0.36, 4), lvl >= 5 ? sharedMats.goldTrim : sharedMats.roof);
-  roof.rotation.y = Math.PI / 4;
-  roof.position.set(0, 0.08 + keepHeight + 0.18, -0.05);
-  body.add(keep, windowStrip, roof);
+  // Inner garrison barracks hall inside the courtyard
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.34), timberMat);
+  hall.position.set(-0.26, 0.20, -0.14);
+  const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 4), slateRoof);
+  hallRoof.rotation.y = Math.PI / 4;
+  hallRoof.position.set(-0.26, 0.38, -0.14);
+  body.add(hall, hallRoof);
 
-  // Flagpole & waving banner
+  // Central stone donjon (keep) with pitched slate roof & warm lit arrow-slits
+  const keepHeight = lvl >= 5 ? 0.92 : lvl >= 3 ? 0.74 : 0.58;
+  const keepWidth = lvl >= 4 ? 0.52 : 0.44;
+  const keepBase = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.06, 0.14, keepWidth + 0.06), darkStone);
+  keepBase.position.set(0.06, 0.15, -0.06);
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), weatheredStone);
+  keep.position.set(0.06, 0.08 + keepHeight * 0.5, -0.06);
+  const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.015, 0.055, keepWidth * 0.45), sharedMats.windowGlow);
+  windowStrip.position.set(0.06, 0.08 + keepHeight * 0.68, -0.06);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.84, 0.36, 4), slateRoof);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.set(0.06, 0.08 + keepHeight + 0.18, -0.06);
+  body.add(keepBase, keep, windowStrip, roof);
+
+  // Faction war banner flying atop the keep
   const poleY = 0.08 + keepHeight + 0.34;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.5, 6), sharedMats.pole);
-  pole.position.set(0, poleY + 0.25, -0.05);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.19), flagMat);
-  flag.position.set(0.17, poleY + 0.37, -0.05);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.48, 6), sharedMats.pole);
+  pole.position.set(0.06, poleY + 0.24, -0.06);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.20), flagMat);
+  flag.position.set(0.24, poleY + 0.36, -0.06);
   flag.userData.wavePhase = (lvl * 1.1) % 6.28;
   flagCloths.push(flag);
   body.add(pole, flag);

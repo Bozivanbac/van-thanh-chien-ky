@@ -493,33 +493,36 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
 }
 
 export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0, material }) {
-  const shape = new THREE.Shape();
-  const segments = 96;
-  for (let i = 0; i <= segments; i += 1) {
-    const a = (i / segments) * Math.PI * 2;
-    const wobble = 1
-      + 0.035 * Math.sin(a * 5 + phase)
-      + 0.022 * Math.cos(a * 3 - phase)
-      + 0.012 * Math.sin(a * 9 + phase * 1.7);
-    const x = Math.cos(a) * radiusX * wobble;
-    const z = Math.sin(a) * radiusZ * wobble;
-    if (i === 0) shape.moveTo(x, z);
-    else shape.lineTo(x, z);
-  }
-  const geo = new THREE.ShapeGeometry(shape);
-  // Rotate -PI/2 so the front face points UP (+Y) instead of getting backface-culled!
+  const segments = 128;
+  const geo = new THREE.CircleGeometry(1, segments);
   geo.rotateX(-Math.PI / 2);
 
-  // Map planar UVs across [-41, 41] so terrain texture covers the entire continent cleanly
   const posAttr = geo.attributes.position;
   const uvAttr = geo.attributes.uv;
-  if (posAttr && uvAttr) {
+  if (posAttr) {
     for (let i = 0; i < posAttr.count; i += 1) {
       const vx = posAttr.getX(i);
       const vz = posAttr.getZ(i);
-      uvAttr.setXY(i, vx / 82 + 0.5, 1 - (vz / 82 + 0.5));
+      const r = Math.hypot(vx, vz);
+      const a = Math.atan2(vz, vx);
+      const wobble = 1
+        + 0.035 * Math.sin(a * 5 + phase)
+        + 0.022 * Math.cos(a * 3 - phase)
+        + 0.012 * Math.sin(a * 9 + phase * 1.7);
+      const wx = vx * radiusX * wobble;
+      const wz = vz * radiusZ * wobble;
+      posAttr.setXYZ(i, wx, 0, wz);
+      if (uvAttr) {
+        if (r < 0.0001) {
+          uvAttr.setXY(i, 0.5, 0.5);
+        } else {
+          uvAttr.setXY(i, wx / 82 + 0.5, 1 - (wz / 82 + 0.5));
+        }
+      }
     }
-    uvAttr.needsUpdate = true;
+    posAttr.needsUpdate = true;
+    if (uvAttr) uvAttr.needsUpdate = true;
+    geo.computeVertexNormals();
   }
 
   material.side = THREE.DoubleSide;
@@ -1075,7 +1078,7 @@ export function addStyle(root) {
   style.textContent = `
     .vc-hud { position:absolute; inset:0; pointer-events:none; font-family:system-ui,-apple-system,sans-serif; color:#f5f6fa; z-index:10; user-select:none; }
     .vc-hud button, .vc-hud input { pointer-events:auto; font-family:inherit; }
-    .vc-top { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:min(760px, calc(100% - 16px)); display:flex; flex-direction:column; gap:5px; }
+    .vc-top { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:min(680px, calc(100% - 16px)); display:flex; flex-direction:column; gap:5px; }
     .vc-headrow { display:flex; align-items:center; justify-content:space-between; gap:6px; }
     .vc-title { margin:0; font-size:14px; font-weight:900; letter-spacing:0.5px; color:#ffeaa7; text-shadow:0 2px 6px rgba(0,0,0,0.8); white-space:nowrap; }
     .vc-head-controls { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
@@ -1124,6 +1127,8 @@ export function addStyle(root) {
       .vc-bottom { bottom:8px; padding:7px 9px; }
       .vc-enter-main-btn { padding:7px 10px; font-size:10px; }
     }
+    .vc-city-modal, .vc-scoreboard, .vc-deployment, .vc-capital-confirm, .vc-restart-confirm { position:fixed; inset:0; background:rgba(2,6,23,0.72); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; pointer-events:auto; }
+    .vc-city-modal.show, .vc-scoreboard.show, .vc-deployment.show, .vc-capital-confirm.show, .vc-restart-confirm.show { display:flex; }
     .vc-ml-card, .vc-deploy-card, .vc-scorecard, .vc-capital-card { width:100%; max-width:420px; background:#0f172a; border:1px solid rgba(255,255,255,0.18); border-radius:16px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.65); display:flex; flex-direction:column; gap:10px; }
     .vc-ml-head, .vc-deploy-head, .vc-scorehead { display:flex; align-items:center; justify-content:space-between; }
     .vc-ml-badge { font-size:10px; font-weight:900; padding:3px 8px; border-radius:999px; display:inline-block; }

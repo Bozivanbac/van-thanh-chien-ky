@@ -1446,6 +1446,27 @@ export function createMapRenderer(root, state, config, mode) {
           } else if (team.status === 'working' && typeof team.workElapsed === 'number') {
             team.workElapsed += deltaSeconds * bonusMultiplier;
           }
+        }
+      }
+    }
+  }
+
+  function isCityIntelVisible(city) {
+    if (!city) return false;
+    if (city.owner === PLAYER_FACTION || city.owner === 'neutral') return true;
+    const nowTime = state.elapsed || elapsed;
+    const localExp = localScoutExpiry.get(city.id) || 0;
+    const stateExp = state.scoutedCities?.[city.id] || 0;
+    return Math.max(localExp, stateExp) > nowTime;
+  }
+
+  function getScoutRemainingSeconds(city) {
+    if (!city || city.owner === PLAYER_FACTION || city.owner === 'neutral') return 0;
+    const nowTime = state.elapsed || elapsed;
+    const exp = Math.max(localScoutExpiry.get(city.id) || 0, state.scoutedCities?.[city.id] || 0);
+    return Math.max(0, Math.ceil(exp - nowTime));
+  }
+
   // Strictly builds an attack or reinforcement order from ONLY the currently selected player city to ANY target city on the map
   function buildSingleCityAttackOrder(targetId, forcedSourceId = null) {
     const target = state.territories.find((entry) => entry.id === targetId);

@@ -57,7 +57,7 @@ export function ownerLabel(factionId) {
   return `PHE ${BOT_LABELS[factionId]?.toUpperCase() || factionId.toUpperCase()}`;
 }
 
-export const WORLD_SCALE = 0.019;
+export const WORLD_SCALE = 0.0225;
 
 export function worldPosition(entity) {
   const rawX = Number(entity?.x ?? 0);
@@ -385,6 +385,21 @@ export function createBattleSoundEngine() {
 }
 
 export function createFortressSharedMaterials(THREE) {
+  // Tạo texture bóng đổ tiếp xúc & nền đất mờ tròn để chân thành hòa vào địa hình
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = 128;
+  aoCanvas.height = 128;
+  const aoCtx = aoCanvas.getContext('2d');
+  const aoGrad = aoCtx.createRadialGradient(64, 64, 16, 64, 64, 62);
+  aoGrad.addColorStop(0, 'rgba(18, 16, 10, 0.78)');
+  aoGrad.addColorStop(0.5, 'rgba(30, 28, 18, 0.48)');
+  aoGrad.addColorStop(0.8, 'rgba(42, 48, 26, 0.18)');
+  aoGrad.addColorStop(1, 'rgba(42, 48, 26, 0)');
+  aoCtx.fillStyle = aoGrad;
+  aoCtx.fillRect(0, 0, 128, 128);
+  const aoTex = new THREE.CanvasTexture(aoCanvas);
+  aoTex.colorSpace = THREE.SRGBColorSpace;
+
   return {
     stone: new THREE.MeshStandardMaterial({ color: '#cfc5b0', roughness: 0.82, metalness: 0.06 }),
     stoneDark: new THREE.MeshStandardMaterial({ color: '#7f7460', roughness: 0.88, metalness: 0.08 }),
@@ -393,6 +408,32 @@ export function createFortressSharedMaterials(THREE) {
     slateRoof: new THREE.MeshStandardMaterial({ color: '#3b424c', roughness: 0.74, metalness: 0.14 }),
     timberMat: new THREE.MeshStandardMaterial({ color: '#593d28', roughness: 0.88 }),
     courtyardMat: new THREE.MeshStandardMaterial({ color: '#6b604e', roughness: 0.95 }),
+    earthSkirtMat: new THREE.MeshStandardMaterial({ color: '#4b5234', roughness: 0.98, metalness: 0.0 }),
+    earthOuterMat: new THREE.MeshStandardMaterial({ color: '#3d4a2c', roughness: 1.0, metalness: 0.0 }),
+    rockMat: new THREE.MeshStandardMaterial({ color: '#6c685e', roughness: 0.94, metalness: 0.02 }),
+    bushMat: new THREE.MeshStandardMaterial({ color: '#2f5d2b', roughness: 0.92, metalness: 0.0 }),
+    thatchMat: new THREE.MeshStandardMaterial({ color: '#b5945b', roughness: 0.95 }),
+    fireGlow: new THREE.MeshBasicMaterial({ color: '#fb923c' }),
+    brickMat: new THREE.MeshStandardMaterial({ color: '#8f4736', roughness: 0.86, metalness: 0.05 }),
+    steelMat: new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.46, metalness: 0.65 }),
+    concreteMat: new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.62, metalness: 0.12 }),
+    glassMat: new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.18, metalness: 0.78 }),
+    titanMat: new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.25, metalness: 0.55 }),
+    neonCyan: new THREE.MeshBasicMaterial({ color: '#22d3ee' }),
+    neonGold: new THREE.MeshBasicMaterial({ color: '#facc15' }),
+    shieldDomeMat: new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    }),
+    aoMat: new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false, opacity: 0.92 }),
+    aoGeo: new THREE.PlaneGeometry(3.2, 3.2),
+    earthSkirtGeo: new THREE.CylinderGeometry(0.84, 1.48, 0.22, 16),
+    earthOuterGeo: new THREE.CylinderGeometry(1.18, 1.72, 0.1, 16),
+    rockGeo: new THREE.DodecahedronGeometry(0.12, 0),
+    bushGeo: new THREE.DodecahedronGeometry(0.13, 0),
     plinth: new THREE.MeshStandardMaterial({ color: '#686052', roughness: 0.92 }),
     roof: new THREE.MeshStandardMaterial({ color: '#9e382b', roughness: 0.68, metalness: 0.1 }),
     wood: new THREE.MeshStandardMaterial({ color: '#5c3c22', roughness: 0.86 }),
@@ -400,7 +441,7 @@ export function createFortressSharedMaterials(THREE) {
     windowGlow: new THREE.MeshBasicMaterial({ color: '#ffeaa7' }),
     pole: new THREE.MeshStandardMaterial({ color: '#4a301c', roughness: 0.84 }),
     merlonGeo: new THREE.BoxGeometry(0.075, 0.07, 0.075),
-    motteGeo: new THREE.CylinderGeometry(0.76, 0.88, 0.08, 12),
+    motteGeo: new THREE.CylinderGeometry(0.76, 0.9, 0.1, 12),
     courtyardGeo: new THREE.BoxGeometry(1.06, 0.04, 1.06),
     gateTowerGeo: new THREE.CylinderGeometry(0.11, 0.125, 0.48, 8),
     poleGeo: new THREE.CylinderGeometry(0.016, 0.018, 0.48, 5),
@@ -687,137 +728,260 @@ export function disposeTerritoryRegions(scene, regions) {
 
 export function getFortressTier(level) {
   const lvl = Math.max(1, Math.min(80, Math.floor(Number(level) || 1)));
-  if (lvl >= 70) return 6; // Đế Thành Hoàng Kim (70 - 80+)
-  if (lvl >= 50) return 5; // Pháo Đài Hoàng Gia (50 - 69)
-  if (lvl >= 30) return 4; // Đại Thành Trì (30 - 49)
-  if (lvl >= 15) return 3; // Lâu Đài Hai Vòng Tường (15 - 29)
-  if (lvl >= 5) return 2;  // Thành Đá Kiên Cố (5 - 14)
-  return 1;                // Đồn Trại Cổ (1 - 4)
+  if (lvl >= 75) return 8; // Siêu Công Nghệ Sci-Fi (75 - 80+)
+  if (lvl >= 60) return 7; // Tương Lai Sơ Kỳ (60 - 74)
+  if (lvl >= 50) return 6; // Hiện Đại (50 - 59)
+  if (lvl >= 40) return 5; // Công Nghiệp (40 - 49)
+  if (lvl >= 30) return 4; // Hoàng Gia Phong Kiến (30 - 39)
+  if (lvl >= 20) return 3; // Trung Cổ Đá Kiên Cố (20 - 29)
+  if (lvl >= 10) return 2; // Cổ Đại / Đồ Đồng (10 - 19)
+  return 1;                // Thời Đồ Đá (1 - 9)
 }
 
-// Realistic medieval stone citadel with 6 visual tiers from Lv 1 to Lv 80 (Lv 80+ keeps tier 6 skin)
+// Dựng lại thành trì cắm sâu vào địa hình với 8 thời đại từ Cấp 1 -> Cấp 80 (80+ giữ nguyên)
 export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const flagCloths = [];
+  const techRings = [];
   const rawLvl = Math.max(1, Math.floor(level || 1));
   const tier = getFortressTier(rawLvl);
   const clampedLvl = Math.min(80, rawLvl);
   const prog = (clampedLvl - 1) / 79;
 
-  const { darkStone, weatheredStone, slateRoof, timberMat, courtyardMat, goldTrim, roof: royalRoof } = sharedMats;
-  const wallMat = tier >= 6 ? goldTrim : tier >= 4 ? sharedMats.stone : weatheredStone;
-  const roofMat = tier >= 5 ? royalRoof : slateRoof;
-  const trimMat = tier >= 3 ? goldTrim : darkStone;
+  const {
+    darkStone, weatheredStone, slateRoof, timberMat, courtyardMat, goldTrim, roof: royalRoof,
+    thatchMat, fireGlow, brickMat, steelMat, concreteMat, glassMat, titanMat,
+    neonCyan, neonGold, shieldDomeMat
+  } = sharedMats;
 
-  // Nền đất và sân trong mở rộng nhẹ theo cấp (tối đa ở cấp 80)
-  const motteScale = 0.92 + prog * 0.34;
-  const motte = new THREE.Mesh(sharedMats.motteGeo, tier >= 5 ? sharedMats.stoneDark : darkStone);
-  motte.scale.set(motteScale, 1 + prog * 0.55, motteScale);
-  motte.position.set(0, 0.04, 0);
-  body.add(motte);
+  // Bóng đổ tiếp xúc mờ tròn và mô đất 2 tầng ăn sâu xuống nền đảo
+  const aoDisc = new THREE.Mesh(sharedMats.aoGeo, sharedMats.aoMat);
+  aoDisc.rotation.x = -Math.PI / 2;
+  aoDisc.position.set(0, 0.015, 0.03);
+  body.add(aoDisc);
 
-  const courtyard = new THREE.Mesh(sharedMats.courtyardGeo, courtyardMat);
-  courtyard.scale.set(0.95 + prog * 0.25, 1, 0.95 + prog * 0.25);
-  courtyard.position.set(0, 0.09, 0);
-  body.add(courtyard);
+  const motteScale = 0.94 + prog * 0.36;
+  const earthOuter = new THREE.Mesh(sharedMats.earthOuterGeo, sharedMats.earthOuterMat);
+  earthOuter.scale.set(motteScale, 1, motteScale);
+  earthOuter.position.set(0, -0.045, 0);
+  body.add(earthOuter);
 
-  // Tường thành bao quanh (tăng độ cao từ cấp 1 -> 80)
-  const wallHeight = 0.28 + tier * 0.055;
-  const wallSegments = [
-    { w: 1.04, d: 0.13, x: 0, z: -0.47 },
-    { w: 0.32, d: 0.13, x: -0.36, z: 0.47 },
-    { w: 0.32, d: 0.13, x: 0.36, z: 0.47 },
-    { w: 0.13, d: 1.04, x: -0.47, z: 0 },
-    { w: 0.13, d: 1.04, x: 0.47, z: 0 }
+  const earthSkirt = new THREE.Mesh(sharedMats.earthSkirtGeo, sharedMats.earthSkirtMat);
+  earthSkirt.scale.set(motteScale, 1 + prog * 0.35, motteScale);
+  earthSkirt.position.set(0, -0.03, 0);
+  body.add(earthSkirt);
+
+  // Đá tảng và bụi cây bám quanh chân đồi giúp thành hòa vào địa hình tự nhiên
+  const rockOffsets = [
+    [-0.98, 0.44, 0.95], [0.92, 0.52, 0.85], [-0.82, -0.72, 1.05],
+    [0.86, -0.6, 0.82], [0.1, -0.98, 0.92]
   ];
-  for (const seg of wallSegments) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, wallHeight, seg.d), tier === 1 ? timberMat : wallMat);
-    wall.position.set(seg.x, 0.08 + wallHeight * 0.5, seg.z);
-    body.add(wall);
+  for (const [rx, rz, rs] of rockOffsets) {
+    const rock = new THREE.Mesh(sharedMats.rockGeo, sharedMats.rockMat);
+    rock.position.set(rx * motteScale, 0.0, rz * motteScale);
+    rock.scale.set(rs * 1.2, rs * 0.65, rs);
+    rock.rotation.set(rx, rz * 2, rx * 0.5);
+    body.add(rock);
+  }
+  if (tier <= 5) {
+    const bushOffsets = [[-0.9, 0.72], [0.85, 0.78], [-1.02, -0.2], [0.98, -0.28]];
+    for (const [bx, bz] of bushOffsets) {
+      const bush = new THREE.Mesh(sharedMats.bushGeo, sharedMats.bushMat);
+      bush.position.set(bx * motteScale, 0.04, bz * motteScale);
+      bush.scale.set(1.15, 0.72, 1.05);
+      body.add(bush);
+    }
   }
 
-  // Hàng răng cưa tường thành
-  for (let mx = -0.36; mx <= 0.36; mx += 0.36) {
-    const mBack = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
-    mBack.position.set(mx, 0.08 + wallHeight + 0.035, -0.47);
-    body.add(mBack);
-  }
-  for (let mz = -0.28; mz <= 0.28; mz += 0.28) {
-    const mLeft = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
-    mLeft.position.set(-0.47, 0.08 + wallHeight + 0.035, mz);
-    const mRight = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
-    mRight.position.set(0.47, 0.08 + wallHeight + 0.035, mz);
-    body.add(mLeft, mRight);
-  }
+  let poleY = 0.75;
 
-  // Cổng thành đôi
-  const gateL = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
-  gateL.scale.set(1, 0.85 + tier * 0.12, 1);
-  gateL.position.set(-0.18, 0.28 + tier * 0.03, 0.49);
-  const gateR = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
-  gateR.scale.set(1, 0.85 + tier * 0.12, 1);
-  gateR.position.set(0.18, 0.28 + tier * 0.03, 0.49);
-  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.22), wallMat);
-  gateArch.position.set(0, 0.46 + tier * 0.04, 0.49);
-  const portcullis = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.04), darkStone);
-  portcullis.position.set(0, 0.26, 0.48);
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), timberMat);
-  bridge.position.set(0, 0.09, 0.62);
-  body.add(gateL, gateR, gateArch, portcullis, bridge);
+  if (tier === 1) {
+    // TIER 1 (Lv 1–9): THỜI ĐỒ ĐÁ — cọc gỗ, lều đá/mái tranh, lửa trại
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      if (i === 3) continue; // lối vào
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.34, 5), timberMat);
+      stake.position.set(Math.cos(a) * 0.56, 0.16, Math.sin(a) * 0.56);
+      body.add(stake);
+    }
+    const hut = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.26, 7), weatheredStone);
+    hut.position.set(0, 0.16, -0.05);
+    const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.32, 7), thatchMat);
+    hutRoof.position.set(0, 0.44, -0.05);
+    const hut2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.18, 6), darkStone);
+    hut2.position.set(-0.28, 0.12, 0.16);
+    const hut2Roof = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 6), thatchMat);
+    hut2Roof.position.set(-0.28, 0.31, 0.16);
+    const campfire = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.14, 5), fireGlow);
+    campfire.position.set(0.22, 0.11, 0.22);
+    body.add(hut, hutRoof, hut2, hut2Roof, campfire);
+    poleY = 0.52;
+  } else if (tier === 2) {
+    // TIER 2 (Lv 10–19): CỔ ĐẠI / ĐỒ ĐỒNG — tường đá thấp, chòi gỗ, cổng dầm ngang
+    const base = new THREE.Mesh(sharedMats.motteGeo, darkStone);
+    base.scale.set(0.92, 0.9, 0.92);
+    base.position.y = 0.04;
+    body.add(base);
+    for (const [wx, wz, ww, wd] of [[0, -0.45, 0.94, 0.11], [-0.45, 0, 0.11, 0.94], [0.45, 0, 0.11, 0.94], [-0.3, 0.45, 0.34, 0.11], [0.3, 0.45, 0.34, 0.11]]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(ww, 0.28, wd), weatheredStone);
+      w.position.set(wx, 0.2, wz);
+      body.add(w);
+    }
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.38), sharedMats.stoneDark);
+    keep.position.set(0, 0.28, -0.06);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.28, 4), timberMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(0, 0.63, -0.06);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.14), timberMat);
+    beam.position.set(0, 0.35, 0.45);
+    body.add(keep, roof, beam);
+    poleY = 0.72;
+  } else if (tier === 3 || tier === 4) {
+    // TIER 3 (Lv 20–29): TRUNG CỔ ĐÁ — TIER 4 (Lv 30–39): HOÀNG GIA PHONG KIẾN
+    const isRoyal = tier === 4;
+    const wallMat = isRoyal ? sharedMats.stone : weatheredStone;
+    const roofMat = isRoyal ? royalRoof : slateRoof;
+    const trimMat = isRoyal ? goldTrim : darkStone;
 
-  // 4 tháp canh góc (nâng cấp mạnh từ cấp 5 trở lên)
-  const towerHeight = 0.36 + tier * 0.11;
-  const bastionGeo = new THREE.CylinderGeometry(0.125, 0.15, towerHeight, tier >= 4 ? 10 : 8);
-  const capGeo = new THREE.ConeGeometry(0.175, 0.2 + tier * 0.035, tier >= 4 ? 10 : 8);
-  for (const [tx, tz] of [[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]]) {
-    const tower = new THREE.Mesh(bastionGeo, tier >= 5 ? sharedMats.stone : darkStone);
-    tower.position.set(tx, 0.08 + towerHeight * 0.5, tz);
-    const cap = new THREE.Mesh(capGeo, roofMat);
-    cap.position.set(tx, 0.08 + towerHeight + (0.1 + tier * 0.017), tz);
-    body.add(tower, cap);
-  }
+    const motte = new THREE.Mesh(sharedMats.motteGeo, isRoyal ? sharedMats.stoneDark : darkStone);
+    motte.scale.set(motteScale, 1 + prog * 0.4, motteScale);
+    motte.position.set(0, 0.05, 0);
+    body.add(motte);
 
-  // Vòng tường ngoài bổ sung cho thành cấp 15+ (Tier 3+)
-  if (tier >= 3) {
-    const outerRimGeo = new THREE.TorusGeometry(0.76, 0.035, 6, tier >= 5 ? 16 : 8);
-    outerRimGeo.rotateX(Math.PI / 2);
-    const outerRim = new THREE.Mesh(outerRimGeo, tier >= 6 ? goldTrim : sharedMats.stoneDark);
-    outerRim.position.y = 0.12;
-    body.add(outerRim);
-  }
+    const courtyard = new THREE.Mesh(sharedMats.courtyardGeo, courtyardMat);
+    courtyard.position.set(0, 0.1, 0);
+    body.add(courtyard);
 
-  // Hào quang hoàng kim cho thành cấp 70-80+ (Tier 6)
-  if (tier >= 6) {
-    const haloGeo = new THREE.TorusGeometry(0.92, 0.025, 8, 24);
-    haloGeo.rotateX(Math.PI / 2);
-    const halo = new THREE.Mesh(haloGeo, goldTrim);
-    halo.position.y = 0.1;
-    body.add(halo);
-  }
+    const wallH = isRoyal ? 0.42 : 0.34;
+    for (const [wx, wz, ww, wd] of [[0, -0.47, 1.04, 0.13], [-0.36, 0.47, 0.32, 0.13], [0.36, 0.47, 0.32, 0.13], [-0.47, 0, 0.13, 1.04], [0.47, 0, 0.13, 1.04]]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(ww, wallH, wd), wallMat);
+      w.position.set(wx, 0.08 + wallH * 0.5, wz);
+      body.add(w);
+    }
 
-  // Điện chính trung tâm (Keep)
-  const keepHeight = 0.48 + tier * 0.14;
-  const keepWidth = 0.4 + Math.min(tier, 5) * 0.035;
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), wallMat);
-  keep.position.set(0.02, 0.08 + keepHeight * 0.5, -0.04);
-  const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.02, 0.06, keepWidth * 0.48), sharedMats.windowGlow);
-  windowStrip.position.set(0.02, 0.08 + keepHeight * 0.68, -0.04);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.88, 0.34 + tier * 0.045, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.position.set(0.02, 0.08 + keepHeight + (0.17 + tier * 0.022), -0.04);
-  body.add(keep, windowStrip, roof);
+    const tH = isRoyal ? 0.74 : 0.58;
+    const bGeo = new THREE.CylinderGeometry(0.125, 0.15, tH, 8);
+    const cGeo = new THREE.ConeGeometry(0.18, isRoyal ? 0.32 : 0.24, 8);
+    for (const [tx, tz] of [[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]]) {
+      const tw = new THREE.Mesh(bGeo, wallMat);
+      tw.position.set(tx, 0.08 + tH * 0.5, tz);
+      const cp = new THREE.Mesh(cGeo, roofMat);
+      cp.position.set(tx, 0.08 + tH + (isRoyal ? 0.15 : 0.11), tz);
+      body.add(tw, cp);
+    }
 
-  // Tháp đỉnh nhọn vàng cho cấp 30+ (Tier 4+)
-  if (tier >= 4) {
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 6), goldTrim);
-    spire.position.set(0.02, 0.08 + keepHeight + 0.36 + tier * 0.04, -0.04);
-    body.add(spire);
+    const keepH = isRoyal ? 0.92 : 0.68;
+    const keepW = isRoyal ? 0.5 : 0.44;
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(keepW, keepH, keepW), wallMat);
+    keep.position.set(0, 0.08 + keepH * 0.5, -0.04);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(keepW + 0.02, 0.07, keepW * 0.52), sharedMats.windowGlow);
+    win.position.set(0, 0.08 + keepH * 0.68, -0.04);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(keepW * 0.88, isRoyal ? 0.46 : 0.36, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(0, 0.08 + keepH + (isRoyal ? 0.23 : 0.18), -0.04);
+    body.add(keep, win, roof);
+
+    if (isRoyal) {
+      const rimGeo = new THREE.TorusGeometry(0.76, 0.036, 6, 12);
+      rimGeo.rotateX(Math.PI / 2);
+      const rim = new THREE.Mesh(rimGeo, trimMat);
+      rim.position.y = 0.13;
+      body.add(rim);
+    }
+    poleY = 0.08 + keepH + (isRoyal ? 0.42 : 0.32);
+  } else if (tier === 5) {
+    // TIER 5 (Lv 40–49): CÔNG NGHIỆP — gạch đỏ, thép tối, ống khói nhà máy
+    const base = new THREE.Mesh(sharedMats.motteGeo, steelMat);
+    base.scale.set(motteScale * 1.02, 1.15, motteScale * 1.02);
+    base.position.y = 0.05;
+    body.add(base);
+
+    const factory = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.48, 0.72), brickMat);
+    factory.position.set(0, 0.3, -0.04);
+    const steelBand = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.76), steelMat);
+    steelBand.position.set(0, 0.54, -0.04);
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.46), steelMat);
+    hall.position.set(-0.08, 0.68, -0.08);
+    const clockGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 10), sharedMats.windowGlow);
+    clockGlow.rotation.x = Math.PI / 2;
+    clockGlow.position.set(-0.08, 0.86, 0.16);
+    body.add(factory, steelBand, hall, clockGlow);
+
+    for (const [cx, cz, ch] of [[0.32, -0.26, 0.96], [0.34, 0.1, 0.76]]) {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, ch, 8), darkStone);
+      stack.position.set(cx, 0.12 + ch * 0.5, cz);
+      body.add(stack);
+    }
+    poleY = 1.08;
+  } else if (tier === 6) {
+    // TIER 6 (Lv 50–59): HIỆN ĐẠI — bê tông trắng, kính xanh phản quang, tháp radar
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.98, 0.12, 16), steelMat);
+    base.scale.set(motteScale, 1, motteScale);
+    base.position.y = 0.04;
+    body.add(base);
+
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 0.96), concreteMat);
+    podium.position.set(0, 0.2, 0);
+    const towerMain = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 0.42), glassMat);
+    towerMain.position.set(0, 0.72, -0.06);
+    const towerSideL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.76, 0.34), concreteMat);
+    towerSideL.position.set(-0.36, 0.54, 0.06);
+    const towerSideR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.64, 0.34), glassMat);
+    towerSideR.position.set(0.36, 0.48, 0.08);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.42, 6), steelMat);
+    antenna.position.set(0, 1.48, -0.06);
+    body.add(podium, towerMain, towerSideL, towerSideR, antenna);
+    poleY = 1.32;
+  } else {
+    // TIER 7 (Lv 60–74): TƯƠNG LAI — TIER 8 (Lv 75–80+): SIÊU CÔNG NGHỆ SCI-FI
+    const isApex = tier === 8;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.12, 0.14, 16), titanMat);
+    base.scale.set(motteScale, 1, motteScale);
+    base.position.y = 0.04;
+    body.add(base);
+
+    const ringGeo = new THREE.TorusGeometry(isApex ? 0.98 : 0.86, 0.032, 8, 24);
+    ringGeo.rotateX(Math.PI / 2);
+    const energyRing = new THREE.Mesh(ringGeo, isApex ? neonCyan : neonGold);
+    energyRing.position.y = 0.16;
+    body.add(energyRing);
+    techRings.push(energyRing);
+
+    const spireH = isApex ? 1.48 : 1.24;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, spireH, 6), titanMat);
+    spire.position.set(0, 0.1 + spireH * 0.5, -0.02);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(isApex ? 0.2 : 0.14, 0), isApex ? neonCyan : neonGold);
+    core.position.set(0, 0.26 + spireH, -0.02);
+    body.add(spire, core);
+    techRings.push(core);
+
+    for (const [px, pz] of [[-0.48, -0.34], [0.48, -0.34], [-0.48, 0.36], [0.48, 0.36]]) {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.16, isApex ? 0.82 : 0.62, 0.16), steelMat);
+      pylon.position.set(px, isApex ? 0.5 : 0.4, pz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.18), isApex ? neonCyan : glassMat);
+      cap.position.set(px, isApex ? 0.92 : 0.72, pz);
+      body.add(pylon, cap);
+    }
+
+    if (isApex) {
+      const upperRingGeo = new THREE.TorusGeometry(0.56, 0.024, 8, 24);
+      upperRingGeo.rotateX(Math.PI / 2);
+      const upperRing = new THREE.Mesh(upperRingGeo, neonGold);
+      upperRing.position.set(0, 1.18, -0.02);
+      body.add(upperRing);
+      techRings.push(upperRing);
+
+      const domeGeo = new THREE.SphereGeometry(0.95, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      const dome = new THREE.Mesh(domeGeo, shieldDomeMat);
+      dome.position.set(0, 0.1, 0);
+      body.add(dome);
+    }
+    poleY = spireH + 0.32;
   }
 
   // Cờ hiệu phe phấp phới
-  const poleY = 0.08 + keepHeight + 0.34 + tier * 0.04;
-  const pole = new THREE.Mesh(sharedMats.poleGeo, tier >= 5 ? goldTrim : sharedMats.pole);
+  const pole = new THREE.Mesh(sharedMats.poleGeo, tier >= 4 ? goldTrim : sharedMats.pole);
   pole.position.set(0.02, poleY + 0.24, -0.04);
   const flag = new THREE.Mesh(sharedMats.flagGeo, flagMat);
   flag.position.set(0.2, poleY + 0.36, -0.04);
@@ -829,6 +993,7 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
   root.userData.body = body;
   root.userData.flagCloths = flagCloths;
   root.userData.flagMesh = flag;
+  root.userData.techRings = techRings;
   root.userData.visualTier = tier;
   return root;
 }

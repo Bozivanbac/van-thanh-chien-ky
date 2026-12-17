@@ -52,6 +52,7 @@ import {
   paintMarchLabel,
   addStyle
 } from './mapRendererHelpers.js';
+import { assignWorker } from '../core/warLogic.js';
 
 const MIN_VIEW_HEIGHT = 9;
 const MAX_VIEW_HEIGHT = 96;
@@ -258,6 +259,36 @@ function buildHudMarkup() {
         </div>
       </div>
 
+      <div class="vc-supply-panel">
+        <div class="vc-supply-head">
+          <b>ĐIỀU PHU TÌM VẬT TƯ</b>
+          <span data-el="in-supply-count">0/100 lính</span>
+        </div>
+        <div class="vc-supply-qty-top">
+          <span>Số đội cử đi:</span>
+          <div class="vc-supply-qty-controls">
+            <button type="button" class="vc-qty-btn" data-action="supply-minus">−</button>
+            <span class="vc-qty-val" data-el="in-supply-qty">1</span>
+            <button type="button" class="vc-qty-btn" data-action="supply-plus">+</button>
+          </div>
+        </div>
+        <input type="range" class="vc-supply-slider" data-el="in-supply-slider" min="1" max="10" value="1" />
+        <div class="vc-actions">
+          <button type="button" class="vc-action wood" data-action="dispatch-wood" data-el="in-wood-btn">
+            <b>🪵 Đốn gỗ</b>
+            <span>Tới rừng gần nhất</span>
+          </button>
+          <button type="button" class="vc-action food" data-action="dispatch-food" data-el="in-food-btn">
+            <b>🏹 Đi săn</b>
+            <span>Tìm lương thực</span>
+          </button>
+          <button type="button" class="vc-action farm" data-action="dispatch-farm" data-el="in-farm-worker-btn">
+            <b>🌾 Làm ruộng</b>
+            <span>Gieo trồng lúa</span>
+          </button>
+        </div>
+      </div>
+
       <div class="vc-interior-status" data-el="in-status">Nâng cấp công trình để gia tăng sức mạnh và kinh tế cho thành.</div>
     </div>
 
@@ -447,6 +478,12 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
     inPastureCost: q('in-pasture-cost'),
     inPastureBtn: q('in-pasture-btn'),
     inGuardCount: q('in-guard-count'),
+    inSupplyCount: q('in-supply-count'),
+    inSupplyQty: q('in-supply-qty'),
+    inSupplySlider: q('in-supply-slider'),
+    inWoodBtn: q('in-wood-btn'),
+    inFoodBtn: q('in-food-btn'),
+    inFarmWorkerBtn: q('in-farm-worker-btn'),
     inStatus: q('in-status'),
     deployModal: q('deploy-modal'),
     dpTitle: q('dp-title'),
@@ -574,6 +611,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       }
     );
   }
+  const positionsMap = new Map(state.territories.map((c) => [c.id, worldPosition(c)]));
   const regions = createTerritoryRegions(THREE, scene, state.territories, positionsMap, config);
 
   // ---------- Shared Materials & Geometries ----------
@@ -1002,6 +1040,15 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
     el.inZoneGold.textContent = `${Math.floor(state.gold || 0)} vàng`;
     el.inZoneIncome.textContent = `+${getCityGoldIncomeRate(city).toFixed(1)} vàng/giây`;
     el.inGuardCount.textContent = `${city.guardUnits || 0} lính đang canh`;
+    const supplyOut = (state.workerTeams || []).reduce(
+      (s, t) => s + ((t.factionId || PLAYER_FACTION) === PLAYER_FACTION ? t.workers : 0),
+      0
+    );
+    if (el.inSupplyCount) el.inSupplyCount.textContent = `${supplyOut}/${SUPPLY_TROOP_LIMIT} lính`;
+    const canDispatch = city.units >= WORKER_CREW_SIZE && supplyOut < SUPPLY_TROOP_LIMIT;
+    if (el.inWoodBtn) el.inWoodBtn.disabled = !canDispatch;
+    if (el.inFoodBtn) el.inFoodBtn.disabled = !canDispatch;
+    if (el.inFarmWorkerBtn) el.inFarmWorkerBtn.disabled = !canDispatch;
 
     const bInfo = getCityBuildingInfo(city, 'barracks');
     el.inBarracksLvl.textContent = String(bInfo.level);
@@ -1079,6 +1126,31 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
     else if (action === 'open-scoreboard') renderScoreboard();
     else if (action === 'close-scoreboard') el.scoreboardModal.classList.remove('show');
     else if (action === 'victory-restart') window.location.reload();
+    else if (action === 'supply-minus' || action === 'supply-plus') {
+      if (!el.inSupplySlider) return;
+      const cur = Number(el.inSupplySlider.value) || 1;
+      const next = Math.max(1, Math.min(10, cur + (action === 'supply-plus' ? 1 : -1)));
+      el.inSupplySlider.value = String(next);
+      if (el.inSupplyQty) el.inSupplyQty.textContent = String(next);
+    } else if (action === 'dispatch-wood' || action === 'dispatch-food' || action === 'dispatch-farm') {
+      if (!interiorCityId) return;
+      const workerType = action === 'dispatch-wood' ? 'wood' : action === 'dispatch-farm' ? 'farm' : 'food';
+      const qty = Math.max(1, Number(el.inSupplySlider?.value) || 1);
+      state.selectedSource = interiorCityId;
+      let lastRes = null;
+      for (let i = 0; i < qty; i += 1) {
+        lastRes = assignWorker(state, workerType);
+        if (lastRes.action !== 'assigned') break;
+      }
+      if (el.inStatus && lastRes?.message) el.inStatus.textContent = lastRes.message;
+      window.lib?.haptics?.play(lastRes?.action === 'assigned' ? 'tick' : 'error');
+      refreshInterior();
+      renderOnce(0);
+    }
+  });
+
+  el.inSupplySlider?.addEventListener('input', () => {
+    if (el.inSupplyQty) el.inSupplyQty.textContent = String(el.inSupplySlider.value);
   });
 
   const buttons = {

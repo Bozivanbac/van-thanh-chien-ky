@@ -37,32 +37,32 @@ import {
   getBarracksSkinInfo,
   getCityBuildingInfo,
   getAttackAvailability,
-  createBattleSoundEngine,
-  createFortressSharedMaterials,
-  createUnitGeometryCache,
-  createFallbackTerrainTexture,
-  createEarthGlobe,
-  createTerritoryRegions,
-  updateTerritoryRegionOwner,
-  disposeTerritoryRegions,
-  createRouteDots,
-  createContactShadow,
-  createFortressGroundBlend,
-  createFortress,
-  createSoldier,
-  createHorse,
-  createTree,
-  createDeer,
-  createFarmField,
-  makeRoundedLabel,
-  paintLabel,
-  disposeObjectTree,
-  addStyle
-} from './mapRendererHelpers.js';
+export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
+  let THREE;
+  let root;
+  let state;
+  let config;
+  let handlers;
 
-export function createMapRenderer(THREE, root, state, config = {}, handlers = {}) {
-  if (!THREE || !root || !state) {
-    throw new Error('createMapRenderer requires THREE, root, and state.');
+  if (arg1 && typeof arg1.Scene === 'function') {
+    THREE = arg1;
+    root = arg2;
+    state = arg3;
+    config = arg4 || {};
+    handlers = arg5 || {};
+  } else {
+    THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : null;
+    root = arg1;
+    state = arg2;
+    config = arg3 || {};
+    handlers = arg4 || {};
+  }
+
+  if (!THREE || typeof THREE.Scene !== 'function') {
+    throw new Error('createMapRenderer: Không tìm thấy thư viện THREE.js (window.THREE). Hãy kiểm tra lại game.js hoặc import Three.js.');
+  }
+  if (!root || !state) {
+    throw new Error('createMapRenderer requires root and state.');
   }
 
   addStyle(root);

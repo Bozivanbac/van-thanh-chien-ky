@@ -617,6 +617,32 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
   // ---------- Shared Materials & Geometries ----------
   const sharedMats = createFortressSharedMaterials(THREE);
   const unitGeo = createUnitGeometryCache(THREE);
+  const sharedSkinMats = {
+    1: {
+      shieldMat: new THREE.MeshStandardMaterial({ color: '#8c6239', roughness: 0.85 }),
+      weaponMat: new THREE.MeshStandardMaterial({ color: '#b2bec3', metalness: 0.65, roughness: 0.32 })
+    },
+    2: {
+      armorMat: new THREE.MeshStandardMaterial({ color: '#7f8c8d', metalness: 0.52, roughness: 0.4 }),
+      shieldMat: new THREE.MeshStandardMaterial({ color: '#576574', metalness: 0.48, roughness: 0.42 }),
+      crestMat: new THREE.MeshStandardMaterial({ color: '#feca57', metalness: 0.55, roughness: 0.35 }),
+      weaponMat: new THREE.MeshStandardMaterial({ color: '#dfe6e9', metalness: 0.78, roughness: 0.24 })
+    },
+    3: {
+      armorMat: new THREE.MeshStandardMaterial({ color: '#95a5a6', metalness: 0.65, roughness: 0.32 }),
+      shieldMat: new THREE.MeshStandardMaterial({ color: '#2c3e50', metalness: 0.58, roughness: 0.36 }),
+      capeMat: new THREE.MeshStandardMaterial({ color: '#2980b9', roughness: 0.72, side: THREE.DoubleSide }),
+      crestMat: new THREE.MeshStandardMaterial({ color: '#74b9ff', metalness: 0.5, roughness: 0.3 }),
+      weaponMat: new THREE.MeshStandardMaterial({ color: '#ecf0f1', metalness: 0.85, roughness: 0.2 })
+    },
+    4: {
+      armorMat: new THREE.MeshStandardMaterial({ color: '#f1c40f', metalness: 0.78, roughness: 0.24 }),
+      shieldMat: new THREE.MeshStandardMaterial({ color: '#c0392b', metalness: 0.55, roughness: 0.35 }),
+      capeMat: new THREE.MeshStandardMaterial({ color: '#8e1b1b', roughness: 0.7, side: THREE.DoubleSide }),
+      crestMat: new THREE.MeshStandardMaterial({ color: '#ffeaa7', metalness: 0.7, roughness: 0.25 }),
+      weaponMat: new THREE.MeshStandardMaterial({ color: '#fff3b0', metalness: 0.88, roughness: 0.18 })
+    }
+  };
   const flagMats = new Map();
   function getFlagMat(factionId) {
     if (!flagMats.has(factionId)) {
@@ -862,8 +888,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
         const mats = getUnitMats(march.factionId);
         const srcCity = getCityById(march.sourceId);
         const group = march.unitClass === 'cavalry' || march.unitClass === 'knights'
-          ? createHorse(THREE, mats, march.unitClass === 'knights', srcCity?.barracksLevel || 1, unitGeo)
-          : createSoldier(THREE, mats, 'spear', srcCity?.barracksLevel || 1, unitGeo);
+          ? createHorse(THREE, mats, march.unitClass === 'knights', srcCity?.barracksLevel || 1, unitGeo, sharedSkinMats)
+          : createSoldier(THREE, mats, 'spear', srcCity?.barracksLevel || 1, unitGeo, sharedSkinMats);
         group.scale.setScalar(1.1);
         scene.add(group);
         node = { group, label: null };
@@ -911,7 +937,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       let node = workerNodes.get(team.id);
       if (!node) {
         const mats = getUnitMats(team.factionId || PLAYER_FACTION);
-        const group = createSoldier(THREE, mats, 'worker', 1, unitGeo);
+        const group = createSoldier(THREE, mats, 'worker', 1, unitGeo, sharedSkinMats);
         group.scale.setScalar(0.75);
         scene.add(group);
         node = { group };

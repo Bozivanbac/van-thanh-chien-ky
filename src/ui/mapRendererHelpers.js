@@ -74,7 +74,7 @@ export function mapPosition(vec3) {
 export function getCityTroopCap(city) {
   const lvl = Math.max(1, Math.floor(city?.level || 1));
   const bLvl = Math.max(1, Math.floor(city?.barracksLevel || 1));
-  return 120 + (lvl - 1) * 25 + (bLvl - 1) * 35;
+  return 180 + (lvl - 1) * 45 + (bLvl - 1) * 55;
 }
 
 export function getCityGoldCap(city) {
@@ -591,232 +591,128 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
         if (r < 0.0001) {
           uvAttr.setXY(i, 0.5, 0.5);
         } else {
-          uvAttr.setXY(i, wx / 86 + 0.5, 1 - (wz / 86 + 0.5));
+          uvAttr.setXY(i, 0.5 + (wx / (radiusX * 2.08)), 0.5 + (wz / (radiusZ * 2.08)));
         }
       }
     }
-    posAttr.needsUpdate = true;
-    if (uvAttr) uvAttr.needsUpdate = true;
     geo.computeVertexNormals();
   }
 
-  material.side = THREE.DoubleSide;
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.y = y;
+  mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
 }
 
-export function createLake(THREE, scene, x, z, rx, rz, sandMat, waterMat) {
-  // Disabled artificial oval lakes so the satellite terrain artwork shows cleanly
-  return null;
-}
-
-export function createMapScenery(THREE, scene, territories, resourceSites) {
-  // Removed low-poly gray rock cones and scattered mini-trees that cluttered the satellite terrain
-  return new THREE.Group();
-}
-
-// Clip a convex polygon against half-plane: dot(p - mid, normal) <= 0
-function clipPolygonHalfPlane(poly, midX, midZ, normX, normZ) {
-  if (!poly || poly.length === 0) return [];
-  const out = [];
-  for (let i = 0; i < poly.length; i += 1) {
-    const curr = poly[i];
-    const next = poly[(i + 1) % poly.length];
-    const dCurr = (curr.x - midX) * normX + (curr.z - midZ) * normZ;
-    const dNext = (next.x - midX) * normX + (next.z - midZ) * normZ;
-    const currInside = dCurr <= 0;
-    const nextInside = dNext <= 0;
-
-    if (currInside && nextInside) {
-      out.push(next);
-    } else if (currInside && !nextInside) {
-      const t = dCurr / (dCurr - dNext);
-      out.push({ x: curr.x + (next.x - curr.x) * t, z: curr.z + (next.z - curr.z) * t });
-    } else if (!currInside && nextInside) {
-      const t = dCurr / (dCurr - dNext);
-      out.push({ x: curr.x + (next.x - curr.x) * t, z: curr.z + (next.z - curr.z) * t });
-      out.push(next);
-    }
-  }
-  return out;
-}
-
-// Builds true Voronoi territory cells & crisp RTS border lines for every fortress on the island
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const islandRadius = 46.0;
-  const baseSegments = 24;
-  const baseIslandPoly = [];
-  for (let i = 0; i < baseSegments; i += 1) {
-    const a = (i / baseSegments) * Math.PI * 2;
-    baseIslandPoly.push({ x: Math.cos(a) * islandRadius, z: Math.sin(a) * islandRadius });
-  }
+  const radius = 5.4;
 
-  for (const city of territories) {
-    const pos = positionsMap.get(city.id) || worldPosition(city);
-    let cell = baseIslandPoly.map((p) => ({ x: p.x, z: p.z }));
+  for (const city of territories || []) {
+    const wp = positionsMap.get(city.id) || worldPosition(city);
+    const color = ownerColor(city.owner, config);
 
-    // Thu gọn bán kính lãnh thổ cho khớp với khoảng cách thành sát nhau hơn
-    const maxProvRadius = 5.8;
-    const octSides = 12;
-    for (let s = 0; s < octSides; s += 1) {
-      const a = (s / octSides) * Math.PI * 2;
-      const nx = Math.cos(a);
-      const nz = Math.sin(a);
-      cell = clipPolygonHalfPlane(cell, pos.x + nx * maxProvRadius, pos.z + nz * maxProvRadius, nx, nz);
-    }
-
-    // Bisect against every other city to form exact Voronoi borders
-    for (const other of territories) {
-      if (other.id === city.id) continue;
-      const oPos = positionsMap.get(other.id) || worldPosition(other);
-      const dx = oPos.x - pos.x;
-      const dz = oPos.z - pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.01 || dist > maxProvRadius * 2.2) continue;
-      const midX = (pos.x + oPos.x) * 0.5;
-      const midZ = (pos.z + oPos.z) * 0.5;
-      cell = clipPolygonHalfPlane(cell, midX, midZ, dx / dist, dz / dist);
-      if (cell.length < 3) break;
-    }
-
-    if (cell.length < 3) continue;
-
-    // Slightly inset polygon so neighboring border lines sit cleanly side-by-side
-    const insetCell = cell.map((pt) => {
-      const vx = pos.x - pt.x;
-      const vz = pos.z - pt.z;
-      const d = Math.max(0.01, Math.hypot(vx, vz));
-      return { x: pt.x + (vx / d) * 0.08, z: pt.z + (vz / d) * 0.08 };
-    });
-
-    const shape = new THREE.Shape();
-    insetCell.forEach((pt, idx) => {
-      if (idx === 0) shape.moveTo(pt.x, -pt.z);
-      else shape.lineTo(pt.x, -pt.z);
-    });
-    shape.closePath();
-
-    const fillGeo = new THREE.ShapeGeometry(shape);
+    const fillGeo = new THREE.CircleGeometry(radius, 8);
     fillGeo.rotateX(-Math.PI / 2);
-
-    const tint = ownerColor(city.owner, config);
-    const isNeutral = !city.owner || city.owner === 'neutral';
-    const isPlayer = city.owner === PLAYER_FACTION;
-
     const fillMat = new THREE.MeshBasicMaterial({
-      color: tint,
+      color,
       transparent: true,
-      opacity: isNeutral ? 0.04 : isPlayer ? 0.2 : 0.16,
-      side: THREE.DoubleSide,
+      opacity: city.owner === 'neutral' ? 0.05 : 0.14,
       depthWrite: false
     });
     const fill = new THREE.Mesh(fillGeo, fillMat);
-    fill.position.y = -0.114;
+    fill.position.set(wp.x, -0.1, wp.z);
     scene.add(fill);
 
-    // Crisp outer border loop
-    const borderPoints = insetCell.map((pt) => new THREE.Vector3(pt.x, -0.104, pt.z));
-    const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPoints);
-    const borderMat = new THREE.LineBasicMaterial({
-      color: isNeutral ? '#e2e8f0' : tint,
+    const ringGeo = new THREE.RingGeometry(radius - 0.12, radius, 8);
+    ringGeo.rotateX(-Math.PI / 2);
+    const borderMat = new THREE.MeshBasicMaterial({
+      color,
       transparent: true,
-      opacity: isNeutral ? 0.28 : 0.92
+      opacity: city.owner === 'neutral' ? 0.28 : 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
-    const border = new THREE.LineLoop(borderGeo, borderMat);
+    const border = new THREE.Mesh(ringGeo, borderMat);
+    border.position.set(wp.x, -0.09, wp.z);
     scene.add(border);
 
-    regions.set(city.id, { fill, border, owner: city.owner });
+    regions.set(city.id, { fill, border, fillMat, borderMat, owner: city.owner });
   }
   return regions;
 }
 
-export function updateTerritoryRegionOwner(regions, cityId, owner, tint) {
+export function updateTerritoryRegionOwner(regions, cityId, owner, colorHex) {
   const entry = regions?.get(cityId);
-  if (!entry || entry.owner === owner) return;
+  if (!entry) return;
   entry.owner = owner;
-  const isNeutral = !owner || owner === 'neutral';
-  const isPlayer = owner === PLAYER_FACTION;
-  entry.fill.material.color.set(tint);
-  entry.fill.material.opacity = isNeutral ? 0.03 : isPlayer ? 0.17 : 0.14;
-  entry.border.material.color.set(isNeutral ? '#d5d8dc' : tint);
-  entry.border.material.opacity = isNeutral ? 0.35 : 0.92;
+  if (entry.fillMat) {
+    entry.fillMat.color.set(colorHex);
+    entry.fillMat.opacity = owner === 'neutral' ? 0.05 : 0.14;
+  }
+  if (entry.borderMat) {
+    entry.borderMat.color.set(colorHex);
+    entry.borderMat.opacity = owner === 'neutral' ? 0.28 : 0.62;
+  }
 }
 
 export function disposeTerritoryRegions(scene, regions) {
   if (!regions) return;
   for (const entry of regions.values()) {
-    scene.remove(entry.fill);
-    scene.remove(entry.border);
-    entry.fill.geometry.dispose();
-    entry.fill.material.dispose();
-    entry.border.geometry.dispose();
-    entry.border.material.dispose();
+    if (entry.fill) {
+      scene.remove(entry.fill);
+      entry.fill.geometry?.dispose();
+      entry.fill.material?.dispose();
+    }
+    if (entry.border) {
+      scene.remove(entry.border);
+      entry.border.geometry?.dispose();
+      entry.border.material?.dispose();
+    }
   }
   regions.clear();
 }
 
-export function createRouteDots(THREE, scene, territories, positionsMap) {
-  // Removed polka-dot route markers for a clean RTS battlefield view
-  const geo = new THREE.BufferGeometry();
-  const mat = new THREE.PointsMaterial({ visible: false });
-  const dots = new THREE.Points(geo, mat);
-  return dots;
+export function getFortressTier(level) {
+  const lvl = Math.max(1, Math.min(80, Math.floor(Number(level) || 1)));
+  if (lvl >= 70) return 6; // Đế Thành Hoàng Kim (70 - 80+)
+  if (lvl >= 50) return 5; // Pháo Đài Hoàng Gia (50 - 69)
+  if (lvl >= 30) return 4; // Đại Thành Trì (30 - 49)
+  if (lvl >= 15) return 3; // Lâu Đài Hai Vòng Tường (15 - 29)
+  if (lvl >= 5) return 2;  // Thành Đá Kiên Cố (5 - 14)
+  return 1;                // Đồn Trại Cổ (1 - 4)
 }
 
-export function createContactShadow(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(12, 18, 12, 0.52)');
-  grad.addColorStop(1, 'rgba(12, 18, 12, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
-  const texture = new THREE.CanvasTexture(canvas);
-  const geometry = new THREE.CircleGeometry(1, 16);
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
-  return { geometry, material, texture };
-}
-
-export function createFortressGroundBlend(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(32, 32, 8, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(54, 48, 38, 0.72)');
-  grad.addColorStop(0.55, 'rgba(72, 64, 50, 0.35)');
-  grad.addColorStop(1, 'rgba(72, 64, 50, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(canvas);
-  return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
-}
-
-// Realistic medieval stone citadel reusing shared materials & geometries for 60fps performance
+// Realistic medieval stone citadel with 6 visual tiers from Lv 1 to Lv 80 (Lv 80+ keeps tier 6 skin)
 export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const flagCloths = [];
-  const lvl = Math.max(1, Math.floor(level || 1));
+  const rawLvl = Math.max(1, Math.floor(level || 1));
+  const tier = getFortressTier(rawLvl);
+  const clampedLvl = Math.min(80, rawLvl);
+  const prog = (clampedLvl - 1) / 79;
 
-  const { darkStone, weatheredStone, slateRoof, timberMat, courtyardMat } = sharedMats;
+  const { darkStone, weatheredStone, slateRoof, timberMat, courtyardMat, goldTrim, roof: royalRoof } = sharedMats;
+  const wallMat = tier >= 6 ? goldTrim : tier >= 4 ? sharedMats.stone : weatheredStone;
+  const roofMat = tier >= 5 ? royalRoof : slateRoof;
+  const trimMat = tier >= 3 ? goldTrim : darkStone;
 
-  // Outer earthen & cobblestone motte (hillock base)
-  const motte = new THREE.Mesh(sharedMats.motteGeo, darkStone);
+  // Nền đất và sân trong mở rộng nhẹ theo cấp (tối đa ở cấp 80)
+  const motteScale = 0.92 + prog * 0.34;
+  const motte = new THREE.Mesh(sharedMats.motteGeo, tier >= 5 ? sharedMats.stoneDark : darkStone);
+  motte.scale.set(motteScale, 1 + prog * 0.55, motteScale);
   motte.position.set(0, 0.04, 0);
   body.add(motte);
 
   const courtyard = new THREE.Mesh(sharedMats.courtyardGeo, courtyardMat);
+  courtyard.scale.set(0.95 + prog * 0.25, 1, 0.95 + prog * 0.25);
   courtyard.position.set(0, 0.09, 0);
   body.add(courtyard);
 
-  // Thick stone curtain walls
-  const wallHeight = 0.34;
+  // Tường thành bao quanh (tăng độ cao từ cấp 1 -> 80)
+  const wallHeight = 0.28 + tier * 0.055;
   const wallSegments = [
     { w: 1.04, d: 0.13, x: 0, z: -0.47 },
     { w: 0.32, d: 0.13, x: -0.36, z: 0.47 },
@@ -825,69 +721,96 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
     { w: 0.13, d: 1.04, x: 0.47, z: 0 }
   ];
   for (const seg of wallSegments) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, wallHeight, seg.d), weatheredStone);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, wallHeight, seg.d), tier === 1 ? timberMat : wallMat);
     wall.position.set(seg.x, 0.08 + wallHeight * 0.5, seg.z);
     body.add(wall);
   }
 
-  // Stone battlements (merlons) along walls using shared geometry
+  // Hàng răng cưa tường thành
   for (let mx = -0.36; mx <= 0.36; mx += 0.36) {
-    const mBack = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
-    mBack.position.set(mx, 0.455, -0.47);
+    const mBack = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
+    mBack.position.set(mx, 0.08 + wallHeight + 0.035, -0.47);
     body.add(mBack);
   }
   for (let mz = -0.28; mz <= 0.28; mz += 0.28) {
-    const mLeft = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
-    mLeft.position.set(-0.47, 0.455, mz);
-    const mRight = new THREE.Mesh(sharedMats.merlonGeo, darkStone);
-    mRight.position.set(0.47, 0.455, mz);
+    const mLeft = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
+    mLeft.position.set(-0.47, 0.08 + wallHeight + 0.035, mz);
+    const mRight = new THREE.Mesh(sharedMats.merlonGeo, trimMat);
+    mRight.position.set(0.47, 0.08 + wallHeight + 0.035, mz);
     body.add(mLeft, mRight);
   }
 
-  // Heavy twin-tower barbican gatehouse with iron portcullis & timber bridge
+  // Cổng thành đôi
   const gateL = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
-  gateL.position.set(-0.18, 0.32, 0.49);
+  gateL.scale.set(1, 0.85 + tier * 0.12, 1);
+  gateL.position.set(-0.18, 0.28 + tier * 0.03, 0.49);
   const gateR = new THREE.Mesh(sharedMats.gateTowerGeo, darkStone);
-  gateR.position.set(0.18, 0.32, 0.49);
-  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.22), weatheredStone);
-  gateArch.position.set(0, 0.49, 0.49);
+  gateR.scale.set(1, 0.85 + tier * 0.12, 1);
+  gateR.position.set(0.18, 0.28 + tier * 0.03, 0.49);
+  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.22), wallMat);
+  gateArch.position.set(0, 0.46 + tier * 0.04, 0.49);
   const portcullis = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.04), darkStone);
   portcullis.position.set(0, 0.26, 0.48);
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), timberMat);
   bridge.position.set(0, 0.09, 0.62);
   body.add(gateL, gateR, gateArch, portcullis, bridge);
 
-  // Four round stone corner bastions with slate conical roofs
-  const towerHeight = lvl >= 4 ? 0.64 : lvl >= 2 ? 0.52 : 0.42;
-  const bastionGeo = new THREE.CylinderGeometry(0.125, 0.145, towerHeight, 8);
-  const capGeo = new THREE.ConeGeometry(0.16, 0.22, 8);
+  // 4 tháp canh góc (nâng cấp mạnh từ cấp 5 trở lên)
+  const towerHeight = 0.36 + tier * 0.11;
+  const bastionGeo = new THREE.CylinderGeometry(0.125, 0.15, towerHeight, tier >= 4 ? 10 : 8);
+  const capGeo = new THREE.ConeGeometry(0.175, 0.2 + tier * 0.035, tier >= 4 ? 10 : 8);
   for (const [tx, tz] of [[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]]) {
-    const tower = new THREE.Mesh(bastionGeo, darkStone);
+    const tower = new THREE.Mesh(bastionGeo, tier >= 5 ? sharedMats.stone : darkStone);
     tower.position.set(tx, 0.08 + towerHeight * 0.5, tz);
-    const cap = new THREE.Mesh(capGeo, slateRoof);
-    cap.position.set(tx, 0.08 + towerHeight + 0.11, tz);
+    const cap = new THREE.Mesh(capGeo, roofMat);
+    cap.position.set(tx, 0.08 + towerHeight + (0.1 + tier * 0.017), tz);
     body.add(tower, cap);
   }
 
-  // Central stone donjon (keep) with pitched slate roof & warm lit arrow-slits
-  const keepHeight = lvl >= 5 ? 0.92 : lvl >= 3 ? 0.74 : 0.58;
-  const keepWidth = lvl >= 4 ? 0.52 : 0.44;
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), weatheredStone);
-  keep.position.set(0.04, 0.08 + keepHeight * 0.5, -0.05);
-  const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.015, 0.055, keepWidth * 0.45), sharedMats.windowGlow);
-  windowStrip.position.set(0.04, 0.08 + keepHeight * 0.68, -0.05);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.84, 0.36, 4), slateRoof);
+  // Vòng tường ngoài bổ sung cho thành cấp 15+ (Tier 3+)
+  if (tier >= 3) {
+    const outerRimGeo = new THREE.TorusGeometry(0.76, 0.035, 6, tier >= 5 ? 16 : 8);
+    outerRimGeo.rotateX(Math.PI / 2);
+    const outerRim = new THREE.Mesh(outerRimGeo, tier >= 6 ? goldTrim : sharedMats.stoneDark);
+    outerRim.position.y = 0.12;
+    body.add(outerRim);
+  }
+
+  // Hào quang hoàng kim cho thành cấp 70-80+ (Tier 6)
+  if (tier >= 6) {
+    const haloGeo = new THREE.TorusGeometry(0.92, 0.025, 8, 24);
+    haloGeo.rotateX(Math.PI / 2);
+    const halo = new THREE.Mesh(haloGeo, goldTrim);
+    halo.position.y = 0.1;
+    body.add(halo);
+  }
+
+  // Điện chính trung tâm (Keep)
+  const keepHeight = 0.48 + tier * 0.14;
+  const keepWidth = 0.4 + Math.min(tier, 5) * 0.035;
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepWidth, keepHeight, keepWidth), wallMat);
+  keep.position.set(0.02, 0.08 + keepHeight * 0.5, -0.04);
+  const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(keepWidth + 0.02, 0.06, keepWidth * 0.48), sharedMats.windowGlow);
+  windowStrip.position.set(0.02, 0.08 + keepHeight * 0.68, -0.04);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(keepWidth * 0.88, 0.34 + tier * 0.045, 4), roofMat);
   roof.rotation.y = Math.PI / 4;
-  roof.position.set(0.04, 0.08 + keepHeight + 0.18, -0.05);
+  roof.position.set(0.02, 0.08 + keepHeight + (0.17 + tier * 0.022), -0.04);
   body.add(keep, windowStrip, roof);
 
-  // Faction war banner flying atop the keep
-  const poleY = 0.08 + keepHeight + 0.34;
-  const pole = new THREE.Mesh(sharedMats.poleGeo, sharedMats.pole);
-  pole.position.set(0.04, poleY + 0.24, -0.05);
+  // Tháp đỉnh nhọn vàng cho cấp 30+ (Tier 4+)
+  if (tier >= 4) {
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 6), goldTrim);
+    spire.position.set(0.02, 0.08 + keepHeight + 0.36 + tier * 0.04, -0.04);
+    body.add(spire);
+  }
+
+  // Cờ hiệu phe phấp phới
+  const poleY = 0.08 + keepHeight + 0.34 + tier * 0.04;
+  const pole = new THREE.Mesh(sharedMats.poleGeo, tier >= 5 ? goldTrim : sharedMats.pole);
+  pole.position.set(0.02, poleY + 0.24, -0.04);
   const flag = new THREE.Mesh(sharedMats.flagGeo, flagMat);
-  flag.position.set(0.22, poleY + 0.36, -0.05);
-  flag.userData.wavePhase = (lvl * 1.1) % 6.28;
+  flag.position.set(0.2, poleY + 0.36, -0.04);
+  flag.userData.wavePhase = (rawLvl * 1.1) % 6.28;
   flagCloths.push(flag);
   body.add(pole, flag);
 
@@ -895,6 +818,7 @@ export function createFortress(THREE, owner, config, level, sharedMats, flagMat)
   root.userData.body = body;
   root.userData.flagCloths = flagCloths;
   root.userData.flagMesh = flag;
+  root.userData.visualTier = tier;
   return root;
 }
 
@@ -905,64 +829,88 @@ export function createSoldier(THREE, mats, toolType = 'spear', barracksLevel = 1
 
   const torsoMat = skinMats.armorMat || mats.soldierBody;
   const torso = new THREE.Mesh(unitGeo.torso, torsoMat);
-  torso.position.y = 0.36;
+  torso.position.y = 0.38;
   root.add(torso);
 
+  // Giáp vai & thắt lưng tăng chiều sâu ngoại hình lính
+  const pauldronGeo = new THREE.SphereGeometry(0.075, 6, 6);
+  const pLeft = new THREE.Mesh(pauldronGeo, skinMats.crestMat || torsoMat);
+  pLeft.position.set(-0.15, 0.5, 0);
+  const pRight = new THREE.Mesh(pauldronGeo, skinMats.crestMat || torsoMat);
+  pRight.position.set(0.15, 0.5, 0);
+  root.add(pLeft, pRight);
+
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.055, 0.175), mats.boots);
+  belt.position.y = 0.27;
+  root.add(belt);
+
   const head = new THREE.Mesh(unitGeo.head, mats.skin);
-  head.position.y = 0.6;
+  head.position.y = 0.62;
   root.add(head);
 
   const helmet = new THREE.Mesh(unitGeo.helmet, skinMats.crestMat || mats.helmet);
-  helmet.position.y = 0.7;
+  helmet.position.y = 0.72;
   root.add(helmet);
 
+  // Mào mũ giáp (plume) cho lính từ bậc 2 trở lên
+  if (skinInfo.tier >= 2) {
+    const plume = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.16), skinMats.capeMat || mats.soldierBody);
+    plume.position.set(0, 0.8, -0.02);
+    root.add(plume);
+  }
+
+  // Áo choàng tung bay cho lính bậc 3 & 4
   if (skinMats.capeMat) {
     const cape = new THREE.Mesh(unitGeo.cape, skinMats.capeMat);
-    cape.position.set(0, 0.36, -0.1);
-    cape.rotation.x = 0.16;
+    cape.position.set(0, 0.38, -0.11);
+    cape.rotation.x = 0.22;
     root.add(cape);
   }
 
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.065, 0.22, 0);
+  leftLeg.position.set(-0.068, 0.22, 0);
   const leftLegMesh = new THREE.Mesh(unitGeo.limb, mats.boots);
   leftLegMesh.position.y = -0.1;
   leftLeg.add(leftLegMesh);
   root.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.065, 0.22, 0);
+  rightLeg.position.set(0.068, 0.22, 0);
   const rightLegMesh = new THREE.Mesh(unitGeo.limb, mats.boots);
   rightLegMesh.position.y = -0.1;
   rightLeg.add(rightLegMesh);
   root.add(rightLeg);
 
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.16, 0.48, 0);
+  leftArm.position.set(-0.165, 0.49, 0);
   const leftArmMesh = new THREE.Mesh(unitGeo.limb, torsoMat);
   leftArmMesh.position.y = -0.09;
   leftArm.add(leftArmMesh);
   if (toolType === 'spear' && skinMats.shieldMat) {
     const shield = new THREE.Mesh(unitGeo.shield, skinMats.shieldMat);
-    shield.position.set(-0.04, -0.1, 0.06);
+    shield.position.set(-0.045, -0.1, 0.08);
     leftArm.add(shield);
+    // Biểu tượng nổi trên mặt khiên
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), skinMats.crestMat || mats.metal);
+    boss.position.set(-0.068, -0.1, 0.08);
+    leftArm.add(boss);
   }
   root.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.16, 0.48, 0);
+  rightArm.position.set(0.165, 0.49, 0);
   const rightArmMesh = new THREE.Mesh(unitGeo.limb, torsoMat);
   rightArmMesh.position.y = -0.09;
   rightArm.add(rightArmMesh);
 
   const shaft = new THREE.Mesh(unitGeo.spearShaft, mats.wood);
-  shaft.position.set(0, -0.02, 0.12);
-  shaft.rotation.x = Math.PI * 0.35;
+  shaft.position.set(0, -0.02, 0.14);
+  shaft.rotation.x = Math.PI * 0.34;
   rightArm.add(shaft);
 
   const tip = new THREE.Mesh(unitGeo.spearTip, skinMats.weaponMat || mats.metal);
-  tip.position.set(0, 0.12, 0.42);
-  tip.rotation.x = Math.PI * 0.35;
+  tip.position.set(0, 0.13, 0.45);
+  tip.rotation.x = Math.PI * 0.34;
   rightArm.add(tip);
   root.add(rightArm);
 
@@ -981,10 +929,30 @@ export function createHorse(THREE, mats, isArmored = false, barracksLevel = 3, u
   body.position.y = 0.36;
   root.add(body);
 
+  // Yên ngựa & tấm lót giáp ngực
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.07, 0.26), mats.boots);
+  saddle.position.set(0, 0.5, -0.02);
+  root.add(saddle);
+
+  if (isArmored) {
+    const chestArmor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.12), sharedSkinMats?.[4]?.armorMat || mats.horseArmor);
+    chestArmor.position.set(0, 0.37, 0.31);
+    root.add(chestArmor);
+  }
+
   const neck = new THREE.Mesh(unitGeo.horseNeck, mats.horse);
   neck.position.set(0, 0.52, 0.28);
   neck.rotation.x = -0.35;
   root.add(neck);
+
+  // Bờm & đuôi ngựa
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.26, 0.08), mats.horseDark);
+  mane.position.set(0, 0.56, 0.19);
+  mane.rotation.x = -0.35;
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), mats.horseDark);
+  tail.position.set(0, 0.32, -0.35);
+  tail.rotation.x = 0.28;
+  root.add(mane, tail);
 
   const head = new THREE.Mesh(unitGeo.horseHead, mats.horseDark);
   head.position.set(0, 0.62, 0.42);
@@ -1004,11 +972,12 @@ export function createHorse(THREE, mats, isArmored = false, barracksLevel = 3, u
   });
 
   const rider = createSoldier(THREE, mats, 'spear', barracksLevel, unitGeo, sharedSkinMats);
-  rider.scale.setScalar(0.76);
+  rider.scale.setScalar(0.8);
   rider.position.set(0, 0.36, -0.02);
   root.add(rider);
 
   root.userData.legs = legs;
+  root.userData.rider = rider;
   return root;
 }
 

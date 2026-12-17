@@ -1,39 +1,53 @@
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
 export const PLAYER_FACTION = 'player';
-export const BOT_FACTIONS = ['red', 'yellow', 'purple', 'orange', 'cyan'];
+export const BOT_FACTIONS = ['bot_ember', 'bot_iris', 'bot_azure', 'bot_jade', 'bot_ash', 'bot_sand'];
 export const BOT_LABELS = {
-  red: 'Xích Đế',
-  yellow: 'Hoàng Kim',
-  purple: 'Tử Vân',
-  orange: 'Hỏa Long',
-  cyan: 'Băng Hà',
+  bot_ember: 'Hỏa',
+  bot_iris: 'Tím',
+  bot_azure: 'Lam',
+  bot_jade: 'Lục',
+  bot_ash: 'Tro',
+  bot_sand: 'Cát',
   neutral: 'Trung Lập'
 };
 export const STARTING_CITY_IDS = {
-  player: 'city_0'
+  player: 'city_40'
 };
 
-export const SUPPLY_TROOP_LIMIT = 60;
+export const SUPPLY_TROOP_LIMIT = 100;
 export const MAX_FARM_LEVEL = 10;
-export const MAX_CITY_LEVEL = 10;
-export const WORKER_CREW_SIZE = 5;
+export const MAX_CITY_LEVEL = 100;
+export const WORKER_CREW_SIZE = 1;
 export const GATHER_RADIUS_MAP_UNITS = 340;
 export const MIN_GARRISON_KEEP = 2;
 
 const FACTION_PALETTE = {
-  player: '#2ecc71',
-  red: '#e74c3c',
-  yellow: '#f1c40f',
-  purple: '#9b59b6',
-  orange: '#e67e22',
-  cyan: '#1abc9c',
-  neutral: '#95a5a6'
+  player: '#489cff',
+  bot_ember: '#e56852',
+  bot_iris: '#ae7bea',
+  bot_azure: '#49c1cc',
+  bot_jade: '#6ec46f',
+  bot_ash: '#d48b3f',
+  bot_sand: '#e2cf69',
+  neutral: '#c9ad72'
+};
+
+const FACTION_CONFIG_KEYS = {
+  player: 'playerColor',
+  bot_ember: 'botEmberColor',
+  bot_iris: 'botIrisColor',
+  bot_azure: 'botAzureColor',
+  bot_jade: 'botJadeColor',
+  bot_ash: 'botAshColor',
+  bot_sand: 'botSandColor',
+  neutral: 'neutralColor'
 };
 
 export function ownerColor(factionId, config) {
-  if (!factionId) return FACTION_PALETTE.neutral;
-  const custom = config?.factions?.[factionId]?.color || config?.colors?.[factionId];
+  if (!factionId) return config?.neutralColor || FACTION_PALETTE.neutral;
+  const cfgKey = FACTION_CONFIG_KEYS[factionId];
+  const custom = (cfgKey && config?.[cfgKey]) || config?.factions?.[factionId]?.color || config?.colors?.[factionId];
   return custom || FACTION_PALETTE[factionId] || FACTION_PALETTE.neutral;
 }
 
@@ -43,26 +57,17 @@ export function ownerLabel(factionId) {
   return `PHE ${BOT_LABELS[factionId]?.toUpperCase() || factionId.toUpperCase()}`;
 }
 
-export const WORLD_SCALE = 0.115;
+export const WORLD_SCALE = 0.019;
 
 export function worldPosition(entity) {
-  const rawX = Number(entity?.x ?? 500);
-  const rawY = Number(entity?.y ?? 500);
-  if (Math.abs(rawX) <= 68 && Math.abs(rawY) <= 68) {
-    return { x: rawX, z: rawY };
-  }
-  if (rawX >= -20 && rawX <= 1020 && rawY >= -20 && rawY <= 1020) {
-    return {
-      x: (rawX - 500) * WORLD_SCALE,
-      z: (rawY - 500) * WORLD_SCALE
-    };
-  }
+  const rawX = Number(entity?.x ?? 0);
+  const rawY = Number(entity?.y ?? 0);
   return { x: rawX * WORLD_SCALE, z: rawY * WORLD_SCALE };
 }
 
 export function mapPosition(vec3) {
-  const x = Math.max(40, Math.min(960, Math.round(vec3.x / WORLD_SCALE + 500)));
-  const y = Math.max(40, Math.min(960, Math.round(vec3.z / WORLD_SCALE + 500)));
+  const x = Math.max(-1800, Math.min(1800, Math.round(vec3.x / WORLD_SCALE)));
+  const y = Math.max(-1800, Math.min(1800, Math.round(vec3.z / WORLD_SCALE)));
   return { x, y };
 }
 
@@ -486,8 +491,8 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
   // Dirt clearing pads under each city
   for (const city of territories || []) {
     const wp = worldPosition(city);
-    const u = (wp.x / 156 + 0.5) * size;
-    const v = (wp.z / 156 + 0.5) * size;
+    const u = (wp.x / 86 + 0.5) * size;
+    const v = (wp.z / 86 + 0.5) * size;
     const padGrad = ctx.createRadialGradient(u, v, 2, u, v, 14);
     padGrad.addColorStop(0, 'rgba(138, 122, 86, 0.68)');
     padGrad.addColorStop(0.65, 'rgba(115, 108, 74, 0.32)');
@@ -508,22 +513,24 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
 export function createEarthGlobe(THREE, terrainTexture) {
   const group = new THREE.Group();
 
-  // Base ocean sphere
-  const sphereGeo = new THREE.SphereGeometry(18, 48, 36);
+  // Quả cầu đại dương độ phân giải cao, không dùng lưới wireframe
+  const sphereGeo = new THREE.SphereGeometry(26, 64, 48);
   const sphereMat = new THREE.MeshStandardMaterial({
-    color: '#1b5e8a',
-    roughness: 0.72,
-    metalness: 0.08,
+    color: '#0f4c81',
+    roughness: 0.52,
+    metalness: 0.14,
     transparent: true,
     opacity: 0
   });
   const oceanSphere = new THREE.Mesh(sphereGeo, sphereMat);
   group.add(oceanSphere);
 
-  // Continent overlay textured from the map terrain
-  const landGeo = new THREE.SphereGeometry(18.08, 48, 36);
-  const landMat = new THREE.MeshLambertMaterial({
+  // Lớp lục địa phủ texture bản đồ sắc nét
+  const landGeo = new THREE.SphereGeometry(26.18, 64, 48);
+  const landMat = new THREE.MeshStandardMaterial({
     map: terrainTexture,
+    roughness: 0.82,
+    metalness: 0.05,
     transparent: true,
     opacity: 0,
     depthWrite: false
@@ -531,8 +538,8 @@ export function createEarthGlobe(THREE, terrainTexture) {
   const landSphere = new THREE.Mesh(landGeo, landMat);
   group.add(landSphere);
 
-  // Subtle atmospheric blue glow shell
-  const atmoGeo = new THREE.SphereGeometry(19.6, 36, 28);
+  // Hào quang khí quyển xanh dịu bao quanh trái đất
+  const atmoGeo = new THREE.SphereGeometry(28.4, 48, 36);
   const atmoMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     transparent: true,
@@ -543,20 +550,20 @@ export function createEarthGlobe(THREE, terrainTexture) {
   const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
   group.add(atmoMesh);
 
-  // Wireframe latitude/longitude meridian overlay for strategic globe feel
-  const gridGeo = new THREE.SphereGeometry(18.22, 18, 12);
-  const gridMat = new THREE.MeshBasicMaterial({
-    color: '#bae6fd',
-    wireframe: true,
+  // Lớp khí quyển mỏng bên ngoài tạo chiều sâu 3D
+  const rimGeo = new THREE.SphereGeometry(29.4, 48, 36);
+  const rimMat = new THREE.MeshBasicMaterial({
+    color: '#7dd3fc',
     transparent: true,
     opacity: 0,
+    side: THREE.BackSide,
     depthWrite: false
   });
-  const gridMesh = new THREE.Mesh(gridGeo, gridMat);
-  group.add(gridMesh);
+  const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+  group.add(rimMesh);
 
   group.visible = false;
-  group.userData = { oceanSphere, landSphere, atmoMesh, gridMesh, sphereMat, landMat, atmoMat, gridMat };
+  group.userData = { oceanSphere, landSphere, atmoMesh, rimMesh, sphereMat, landMat, atmoMat, rimMat };
   return group;
 }
 
@@ -584,7 +591,7 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
         if (r < 0.0001) {
           uvAttr.setXY(i, 0.5, 0.5);
         } else {
-          uvAttr.setXY(i, wx / 156 + 0.5, 1 - (wz / 156 + 0.5));
+          uvAttr.setXY(i, wx / 86 + 0.5, 1 - (wz / 86 + 0.5));
         }
       }
     }
@@ -639,7 +646,7 @@ function clipPolygonHalfPlane(poly, midX, midZ, normX, normZ) {
 // Builds true Voronoi territory cells & crisp RTS border lines for every fortress on the island
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const islandRadius = 105.0;
+  const islandRadius = 46.0;
   const baseSegments = 24;
   const baseIslandPoly = [];
   for (let i = 0; i < baseSegments; i += 1) {
@@ -651,9 +658,9 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
     const pos = positionsMap.get(city.id) || worldPosition(city);
     let cell = baseIslandPoly.map((p) => ({ x: p.x, z: p.z }));
 
-    // Cap maximum influence radius so isolated cities still have a realistic provincial border
-    const maxProvRadius = 11.4;
-    const octSides = 10;
+    // Thu gọn bán kính lãnh thổ cho khớp với khoảng cách thành sát nhau hơn
+    const maxProvRadius = 5.8;
+    const octSides = 12;
     for (let s = 0; s < octSides; s += 1) {
       const a = (s / octSides) * Math.PI * 2;
       const nx = Math.cos(a);
@@ -702,7 +709,7 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
     const fillMat = new THREE.MeshBasicMaterial({
       color: tint,
       transparent: true,
-      opacity: isNeutral ? 0.03 : isPlayer ? 0.16 : 0.13,
+      opacity: isNeutral ? 0.04 : isPlayer ? 0.2 : 0.16,
       side: THREE.DoubleSide,
       depthWrite: false
     });
@@ -714,9 +721,9 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
     const borderPoints = insetCell.map((pt) => new THREE.Vector3(pt.x, -0.104, pt.z));
     const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPoints);
     const borderMat = new THREE.LineBasicMaterial({
-      color: isNeutral ? '#d5d8dc' : tint,
+      color: isNeutral ? '#e2e8f0' : tint,
       transparent: true,
-      opacity: isNeutral ? 0.35 : 0.88
+      opacity: isNeutral ? 0.28 : 0.92
     });
     const border = new THREE.LineLoop(borderGeo, borderMat);
     scene.add(border);
@@ -1091,17 +1098,33 @@ export function paintLabel(label, title, subtitle, tint, actionMarker = null, is
   texture.needsUpdate = true;
 }
 
-export function disposeObjectTree(root, skipMatSet = null) {
-  if (!root) return;
-  root.traverse((obj) => {
-    if (obj.geometry && !obj.geometry.userData?.shared) obj.geometry.dispose();
-    if (obj.material) {
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (!skipMatSet || !skipMatSet.has(m)) m.dispose();
-      }
-    }
-  });
+// Vẽ nhãn nổi hiển thị số lính và thời gian di chuyển còn lại cho đạo quân đang hành quân
+export function paintMarchLabel(label, troops, remainingSeconds, tint, isReinforcement = false) {
+  const { canvas, ctx, texture, width, height } = label;
+  ctx.clearRect(0, 0, width, height);
+  const pad = 4;
+  const r = 12;
+  ctx.fillStyle = isReinforcement ? 'rgba(13, 38, 28, 0.92)' : 'rgba(42, 16, 20, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, width - pad * 2, height - pad * 2, r);
+  ctx.fill();
+
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = isReinforcement ? '#34d399' : tint || '#ff7675';
+  ctx.stroke();
+
+  const icon = isReinforcement ? '🛡️' : '⚔️';
+  const timeText = `${Math.max(0, Number(remainingSeconds) || 0).toFixed(1)}s`;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 ${Math.round(height * 0.32)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${icon} ${Math.floor(troops)} lính`, width * 0.5, height * 0.36, width - 16);
+
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `700 ${Math.round(height * 0.28)}px system-ui, sans-serif`;
+  ctx.fillText(`⏱ ${timeText}`, width * 0.5, height * 0.71, width - 16);
+  texture.needsUpdate = true;
 }
 
 export function addStyle(root) {

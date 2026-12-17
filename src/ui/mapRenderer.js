@@ -37,6 +37,29 @@ import {
   getBarracksSkinInfo,
   getCityBuildingInfo,
   getAttackAvailability,
+  createBattleSoundEngine,
+  createFortressSharedMaterials,
+  createUnitGeometryCache,
+  createFallbackTerrainTexture,
+  createEarthGlobe,
+  createTerritoryRegions,
+  updateTerritoryRegionOwner,
+  disposeTerritoryRegions,
+  createRouteDots,
+  createContactShadow,
+  createFortressGroundBlend,
+  createFortress,
+  createSoldier,
+  createHorse,
+  createTree,
+  createDeer,
+  createFarmField,
+  makeRoundedLabel,
+  paintLabel,
+  disposeObjectTree,
+  addStyle
+} from './mapRendererHelpers.js';
+
 export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
   let THREE;
   let root;

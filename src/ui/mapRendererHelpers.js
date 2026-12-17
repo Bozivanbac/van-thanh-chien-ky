@@ -449,7 +449,7 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
   grad.addColorStop(0, '#5a8f49');
   grad.addColorStop(0.55, '#4b7e3e');
   grad.addColorStop(0.88, '#3f6e34');
-  grad.addColorStop(1, '#6f7d45');
+  grad.addColorStop(1, '#4f7a3d');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -500,9 +500,64 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+
+export function createEarthGlobe(THREE, terrainTexture) {
+  const group = new THREE.Group();
+
+  // Base ocean sphere
+  const sphereGeo = new THREE.SphereGeometry(18, 48, 36);
+  const sphereMat = new THREE.MeshStandardMaterial({
+    color: '#1b5e8a',
+    roughness: 0.72,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0
+  });
+  const oceanSphere = new THREE.Mesh(sphereGeo, sphereMat);
+  group.add(oceanSphere);
+
+  // Continent overlay textured from the map terrain
+  const landGeo = new THREE.SphereGeometry(18.08, 48, 36);
+  const landMat = new THREE.MeshLambertMaterial({
+    map: terrainTexture,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const landSphere = new THREE.Mesh(landGeo, landMat);
+  group.add(landSphere);
+
+  // Subtle atmospheric blue glow shell
+  const atmoGeo = new THREE.SphereGeometry(19.6, 36, 28);
+  const atmoMat = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0,
+    side: THREE.BackSide,
+    depthWrite: false
+  });
+  const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
+  group.add(atmoMesh);
+
+  // Wireframe latitude/longitude meridian overlay for strategic globe feel
+  const gridGeo = new THREE.SphereGeometry(18.22, 18, 12);
+  const gridMat = new THREE.MeshBasicMaterial({
+    color: '#bae6fd',
+    wireframe: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const gridMesh = new THREE.Mesh(gridGeo, gridMat);
+  group.add(gridMesh);
+
+  group.visible = false;
+  group.userData = { oceanSphere, landSphere, atmoMesh, gridMesh, sphereMat, landMat, atmoMat, gridMat };
+  return group;
 }
 
 export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0, material }) {
@@ -584,7 +639,7 @@ function clipPolygonHalfPlane(poly, midX, midZ, normX, normZ) {
 // Builds true Voronoi territory cells & crisp RTS border lines for every fortress on the island
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const islandRadius = 74.0;
+  const islandRadius = 105.0;
   const baseSegments = 24;
   const baseIslandPoly = [];
   for (let i = 0; i < baseSegments; i += 1) {

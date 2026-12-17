@@ -1,9 +1,9 @@
 /**
-- Pure strategy rules for Vạn Thành Chiến Kỳ.
-- An 81-city kingdom map, six rival lords, per-second recruitment, city guards
-- and resource haulers (capped at 100 supply troops for the player).
-- Friendly cities can be reinforced with one tap;
-- battles resolve when infantry, cavalry or knights arrive at a hostile fortress.
+ * Pure strategy rules for Vạn Thành Chiến Kỳ.
+ * An 81-city kingdom map, six rival lords, per-second recruitment, city guards
+ * and resource haulers (capped at 100 supply troops for the player).
+ * Friendly cities can be reinforced with one tap;
+ * battles resolve when infantry, cavalry or knights arrive at a hostile fortress.
  */
 
 export const MAX_DT = 0.11;
@@ -26,17 +26,17 @@ export const BARRACKS_RECRUIT_BONUS = 2;
 export const BARRACKS_STRENGTH_BONUS = 0.04;
 export const PASTURE_FOOD_PER_LEVEL_PER_SECOND = 1;
 export const GOLD_PER_LEVEL_PER_SECOND = 5;
-export const UPGRADE_COST_PER_LEVEL = 9;
-export const UPGRADE_COST_GROWTH = 1.20155;
-export const WOOD_COST_PER_LEVEL = 40;
+export const UPGRADE_COST_PER_LEVEL = 12;
+export const UPGRADE_COST_GROWTH = 1.18;
+export const WOOD_COST_PER_LEVEL = 30;
 export const WORKER_CREW_SIZE = 1;
 export const PLAYER_MAX_SUPPLY_TROOPS = 100;
 export const WORKER_CARRY_CAPACITY = 500;
-export const WOOD_PER_TEAM_PER_SECOND = 5;
-export const FOOD_PER_TEAM_PER_SECOND = 8;
-export const FARM_FOOD_PER_TEAM_PER_SECOND = 6;
+export const WOOD_PER_TEAM_PER_SECOND = 6;
+export const FOOD_PER_TEAM_PER_SECOND = 9;
+export const FARM_FOOD_PER_TEAM_PER_SECOND = 7;
 export const FARM_FOOD_BONUS_PER_LEVEL = 2;
-export const FOOD_PER_SOLDIER_PER_SECOND = 0.01;
+export const FOOD_PER_SOLDIER_PER_SECOND = 0.008;
 export const BOT_FOOD_PER_CITY_PER_SECOND = 1.5;
 export const BOT_MAX_WORKER_TEAMS_PER_FACTION = 10;
 export const RESOURCE_SITE_YIELD = 1000;
@@ -140,7 +140,7 @@ function createRandomCityPositions() {
   positions[40] = { x: 0, y: 0 };
   for (const [cityIndex, baseAngle] of startCapitals) {
     const angle = baseAngle + (random() - 0.5) * 0.05;
-    const radius = 1500 + (random() - 0.5) * 80;
+    const radius = 1120 + (random() - 0.5) * 70;
     positions[cityIndex] = {
       x: Math.round(Math.cos(angle) * radius),
       y: Math.round(Math.sin(angle) * radius)
@@ -153,7 +153,7 @@ function createRandomCityPositions() {
     let bestDistance = -1;
     for (let sample = 0; sample < 64; sample += 1) {
       const angle = random() * Math.PI * 2;
-      const radius = Math.sqrt(random()) * 1700;
+      const radius = Math.sqrt(random()) * 1300;
       const candidate = {
         x: Math.round(Math.cos(angle) * radius),
         y: Math.round(Math.sin(angle) * radius)
@@ -297,11 +297,14 @@ export function createInitialState(config = {}) {
     gold: startingGold,
     wood: startingWood,
     food: startingFood,
+    elapsed: 0,
+    scoutedCities: {},
+    scouts: [],
     troopsProduced: Object.fromEntries([PLAYER_FACTION, ...BOT_FACTIONS].map((factionId) => [
       factionId,
       factionId === PLAYER_FACTION ? startingTroops : botStartingTroops
     ])),
-    botResources: Object.fromEntries(BOT_FACTIONS.map((factionId) => [factionId, { gold: 180, wood: 160, food: 500 }])), 
+    botResources: Object.fromEntries(BOT_FACTIONS.map((factionId) => [factionId, { gold: 180, wood: 160, food: 500 }])),
     botTurnCounts: Object.fromEntries(BOT_FACTIONS.map((factionId) => [factionId, 0])),
     incomeTimer: 0,
     resourceSites: RESOURCE_SITE_SEEDS.map((site) => ({ ...site })),
@@ -437,11 +440,18 @@ export function getFarmWorkerOutput(cityLevel, farmLevel = 0) {
   return FARM_FOOD_PER_TEAM_PER_SECOND + farmImprovements * FARM_FOOD_BONUS_PER_LEVEL + builtFields * 3;
 }
 
+// Giới hạn quân số tối đa của từng thành dựa theo cấp thành và cấp Trại lính
+export function getCityTroopCap(city) {
+  const lvl = Math.max(1, Math.floor(Number(city?.level) || 1));
+  const bLvl = Math.max(1, Math.floor(Number(city?.barracksLevel) || 1));
+  return 180 + (lvl - 1) * 45 + (bLvl - 1) * 55;
+}
+
 export function getMarchDuration(troopCount, distance = 0) {
   const troops = Math.max(1, Number(troopCount) || 1);
   const travelDistance = Math.max(0, Number(distance) || 0);
-  const troopSpeedBonus = Math.min(0.8, (troops - 1) * 0.006);
-  return Math.max(1.8, Math.min(8, 2.4 + travelDistance / 220 - troopSpeedBonus));
+  const troopSpeedBonus = Math.min(0.6, (troops - 1) * 0.004);
+  return Math.max(3.6, Math.min(11.5, 3.8 + travelDistance / 180 - troopSpeedBonus));
 }
 
 export function getUpgradeCost(level) {
@@ -630,7 +640,7 @@ function launchMarch(state, source, target, factionId, troopCount = Math.floor(s
     strength: Math.floor(sent * getAttackMultiplier(source.level, source.barracksLevel)),
     unitClass: getUnitClass(source.level),
     elapsed: 0,
-    duration: getMarchDuration(sent, Math.hypot(target.x - source.x, target.y - source.y)), 
+    duration: getMarchDuration(sent, Math.hypot(target.x - source.x, target.y - source.y)),
     selectionAtLaunch: state.selectedSource
   };
   state.marches.push(march);
@@ -1182,9 +1192,13 @@ function runIncomeCycle(state) {
     if (territory.owner === 'neutral') continue;
     if (fedByFaction.get(territory.owner)) {
       const barracksLevel = Math.max(1, territory.barracksLevel || 1);
-      const recruited = territory.level * TROOPS_PER_LEVEL_PER_SECOND + Math.max(0, barracksLevel - 1) * BARRACKS_RECRUIT_BONUS;
-      territory.units += recruited;
-      state.troopsProduced[territory.owner] = (state.troopsProduced[territory.owner] || 0) + recruited;
+      const troopCap = getCityTroopCap(territory);
+      if (territory.units < troopCap) {
+        const recruited = territory.level * TROOPS_PER_LEVEL_PER_SECOND + Math.max(0, barracksLevel - 1) * BARRACKS_RECRUIT_BONUS;
+        const actualRecruited = Math.min(recruited, troopCap - territory.units);
+        territory.units += actualRecruited;
+        state.troopsProduced[territory.owner] = (state.troopsProduced[territory.owner] || 0) + actualRecruited;
+      }
     }
     if (territory.owner === PLAYER_FACTION) {
       state.gold += territory.level * GOLD_PER_LEVEL_PER_SECOND;
@@ -1210,6 +1224,7 @@ function runIncomeCycle(state) {
 export function advanceGame(state, deltaSeconds) {
   if (state.winner) return;
   const dt = Math.min(MAX_DT, Math.max(0, Number(deltaSeconds) || 0));
+  state.elapsed = (Number(state.elapsed) || 0) + dt;
   for (const site of state.resourceSites) {
     if (site.stock <= 0 || site.depleted) {
       site.stock = 0;

@@ -687,8 +687,8 @@ export function createTerritoryRegions(THREE, scene, territories, positionsMap, 
 
     const shape = new THREE.Shape();
     insetCell.forEach((pt, idx) => {
-      if (idx === 0) shape.moveTo(pt.x, pt.z);
-      else shape.lineTo(pt.x, pt.z);
+      if (idx === 0) shape.moveTo(pt.x, -pt.z);
+      else shape.lineTo(pt.x, -pt.z);
     });
     shape.closePath();
 

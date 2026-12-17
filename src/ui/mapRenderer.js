@@ -60,10 +60,33 @@
   landmassMesh.position.y = -0.12;
   scene.add(landmassMesh);
 
-  // 3D Earth Globe revealed smoothly when zooming far out
+  // 3D Earth Globe declared BEFORE terrain texture loader to avoid TDZ errors
   const globeGroup = createEarthGlobe(THREE, fallbackTerrain);
   globeGroup.position.set(0, -14, 0);
   scene.add(globeGroup);
+
+  const terrainAsset = window.lib?.getAsset?.('island_terrain');
+  if (terrainAsset?.url) {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      terrainAsset.url,
+      (loadedTex) => {
+        loadedTex.colorSpace = THREE.SRGBColorSpace;
+        loadedTex.wrapS = THREE.RepeatWrapping;
+        loadedTex.wrapT = THREE.RepeatWrapping;
+        loadedTex.needsUpdate = true;
+        grassMaterial.map = loadedTex;
+        grassMaterial.needsUpdate = true;
+        if (globeGroup?.userData?.landMat) {
+          globeGroup.userData.landMat.map = loadedTex;
+          globeGroup.userData.landMat.needsUpdate = true;
+        }
+      },
+      undefined,
+      (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`)
+    );
+  }
 
   const lakeSand = new THREE.MeshBasicMaterial({ color: '#d4c38b', side: THREE.DoubleSide });
 // ... existing code ...
@@ -112,7 +135,7 @@
     if (globeFactor > 0.01) {
       globeGroup.visible = true;
       globeGroup.position.set(cameraTarget.x, -4, cameraTarget.z);
-      globeGroup.rotation.y += clampedDelta * 0.12;
+      globeGroup.rotation.y += (typeof clampedDelta === 'number' ? clampedDelta : 0.016) * 0.12;
       globeGroup.scale.setScalar(0.85 + globeFactor * 0.25);
       const u = globeGroup.userData;
       u.sphereMat.opacity = globeFactor * 0.96;

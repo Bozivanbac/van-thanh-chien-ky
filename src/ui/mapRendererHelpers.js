@@ -1214,6 +1214,9 @@ export function addStyle(root) {
     .vc-city-interior { position:absolute; inset:0; background:#0b1324; display:none; flex-direction:column; gap:10px; padding:12px; overflow-y:auto; z-index:45; pointer-events:auto; }
     .vc-city-interior.show { display:flex; }
     .vc-interior-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:#111c33; padding:8px 10px; border-radius:12px; border:1px solid rgba(255,255,255,0.14); }
+    @media (min-width: 769px) {
+      .vc-interior-head { padding-right:250px; }
+    }
     .vc-city-back { background:#1e293b; color:#fff; border:1px solid rgba(255,255,255,0.22); border-radius:9px; padding:6px 10px; font-size:12px; font-weight:800; cursor:pointer; }
     .vc-interior-title { display:flex; flex-direction:column; }
     .vc-interior-title b { font-size:14px; color:#fde68a; }

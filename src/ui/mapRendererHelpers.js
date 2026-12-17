@@ -486,8 +486,8 @@ export function createFallbackTerrainTexture(THREE, territories = []) {
   // Dirt clearing pads under each city
   for (const city of territories || []) {
     const wp = worldPosition(city);
-    const u = (wp.x / 128 + 0.5) * size;
-    const v = (wp.z / 128 + 0.5) * size;
+    const u = (wp.x / 156 + 0.5) * size;
+    const v = (wp.z / 156 + 0.5) * size;
     const padGrad = ctx.createRadialGradient(u, v, 2, u, v, 14);
     padGrad.addColorStop(0, 'rgba(138, 122, 86, 0.68)');
     padGrad.addColorStop(0.65, 'rgba(115, 108, 74, 0.32)');
@@ -529,7 +529,7 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
         if (r < 0.0001) {
           uvAttr.setXY(i, 0.5, 0.5);
         } else {
-          uvAttr.setXY(i, wx / 128 + 0.5, 1 - (wz / 128 + 0.5));
+          uvAttr.setXY(i, wx / 156 + 0.5, 1 - (wz / 156 + 0.5));
         }
       }
     }
@@ -584,7 +584,7 @@ function clipPolygonHalfPlane(poly, midX, midZ, normX, normZ) {
 // Builds true Voronoi territory cells & crisp RTS border lines for every fortress on the island
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const islandRadius = 60.4;
+  const islandRadius = 74.0;
   const baseSegments = 24;
   const baseIslandPoly = [];
   for (let i = 0; i < baseSegments; i += 1) {

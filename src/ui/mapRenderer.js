@@ -41,6 +41,7 @@ import {
   createTerritoryRegions,
   updateTerritoryRegionOwner,
   disposeTerritoryRegions,
+  getFortressTier,
   createFortress,
   createSoldier,
   createHorse,
@@ -59,7 +60,7 @@ const MAX_VIEW_HEIGHT = 96;
 const DEFAULT_VIEW_HEIGHT = 34;
 const CAMERA_OFFSET_Y = 48;
 const CAMERA_OFFSET_Z = 34;
-const MAX_PAN_RADIUS = 38;
+const MAX_PAN_RADIUS = 44;
 
 function disposeObjectTree(obj) {
   if (!obj) return;
@@ -700,13 +701,13 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
   for (const city of state.territories) {
     const wp = positionsMap.get(city.id);
     const fortress = createFortress(THREE, city.owner, config, city.level, sharedMats, getFlagMat(city.owner));
-    fortress.position.set(wp.x, -0.12, wp.z);
-    fortress.scale.setScalar(0.88);
+    fortress.position.set(wp.x, -0.15, wp.z);
+    fortress.scale.setScalar(0.9);
     scene.add(fortress);
 
     const label = makeRoundedLabel(THREE, 210, 74);
     label.sprite.scale.set(2.95, 1.04, 1);
-    label.sprite.position.set(wp.x, 1.65, wp.z);
+    label.sprite.position.set(wp.x, 1.85, wp.z);
     scene.add(label.sprite);
 
     cityNodes.set(city.id, {
@@ -715,6 +716,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       label,
       owner: city.owner,
       level: city.level,
+      visualTier: getFortressTier(city.level),
       lastLabelKey: ''
     });
   }
@@ -841,8 +843,8 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       if (!node) continue;
       const wp = worldPosition(city);
       positionsMap.set(city.id, wp);
-      node.group.position.set(wp.x, -0.12, wp.z);
-      node.label.sprite.position.set(wp.x, 1.65, wp.z);
+      node.group.position.set(wp.x, -0.15, wp.z);
+      node.label.sprite.position.set(wp.x, 1.85, wp.z);
 
       if (node.owner !== city.owner) {
         node.owner = city.owner;
@@ -851,9 +853,30 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
         updateTerritoryRegionOwner(regions, city.id, city.owner, ownerColor(city.owner, config));
       }
 
+      // Cập nhật lại hình dáng thành trì khi cấp độ bước sang bậc skin mới (cấp 1 -> 80+)
+      const targetTier = getFortressTier(city.level);
+      if (node.visualTier !== targetTier) {
+        scene.remove(node.group);
+        disposeObjectTree(node.group);
+        const rebuilt = createFortress(THREE, city.owner, config, city.level, sharedMats, getFlagMat(city.owner));
+        rebuilt.position.set(wp.x, -0.15, wp.z);
+        rebuilt.scale.setScalar(0.9);
+        scene.add(rebuilt);
+        node.group = rebuilt;
+        node.visualTier = targetTier;
+        node.level = city.level;
+      }
+
       const flag = node.group.userData?.flagMesh;
       if (flag) {
         flag.rotation.y = Math.sin((state.elapsed || 0) * 3.2 + (flag.userData.wavePhase || 0)) * 0.16;
+      }
+      const techRings = node.group.userData?.techRings;
+      if (techRings && techRings.length) {
+        const t = state.elapsed || 0;
+        for (let i = 0; i < techRings.length; i += 1) {
+          techRings[i].rotation.y = t * (i % 2 === 0 ? 1.1 : -1.4);
+        }
       }
 
       const visible = isCityIntelVisible(city);
@@ -878,6 +901,15 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
 
   function syncMarchVisuals() {
     const activeIds = new Set();
+    const nowTime = (state.elapsed || performance.now() / 1000) * 1.0;
+    const squadOffsets = [
+      [0, 0.55],
+      [-0.78, 0.08],
+      [0.78, 0.08],
+      [-0.46, -0.68],
+      [0.46, -0.68]
+    ];
+
     for (const march of state.marches || []) {
       activeIds.add(march.id);
       const src = positionsMap.get(march.sourceId);
@@ -887,12 +919,24 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       if (!node) {
         const mats = getUnitMats(march.factionId);
         const srcCity = getCityById(march.sourceId);
-        const group = march.unitClass === 'cavalry' || march.unitClass === 'knights'
-          ? createHorse(THREE, mats, march.unitClass === 'knights', srcCity?.barracksLevel || 1, unitGeo, sharedSkinMats)
-          : createSoldier(THREE, mats, 'spear', srcCity?.barracksLevel || 1, unitGeo, sharedSkinMats);
-        group.scale.setScalar(1.1);
+        const bLevel = srcCity?.barracksLevel || 1;
+        const isMounted = march.unitClass === 'cavalry' || march.unitClass === 'knights' || bLevel >= 3;
+        const group = new THREE.Group();
+        const units = [];
+
+        // Đội hình 5 lính cưỡi ngựa hoặc cuốc bộ
+        squadOffsets.forEach(([ox, oz], idx) => {
+          const unit = isMounted
+            ? createHorse(THREE, mats, march.unitClass === 'knights' || bLevel >= 4, bLevel, unitGeo, sharedSkinMats)
+            : createSoldier(THREE, mats, 'spear', bLevel, unitGeo, sharedSkinMats);
+          unit.position.set(ox, 0, oz);
+          unit.scale.setScalar(idx === 0 ? 1.04 : 0.94);
+          group.add(unit);
+          units.push(unit);
+        });
+
         scene.add(group);
-        node = { group, label: null };
+        node = { group, units, isMounted, label: null };
         marchNodes.set(march.id, node);
       }
 
@@ -902,11 +946,28 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
       node.group.position.set(x, -0.05, z);
       node.group.rotation.y = Math.atan2(dst.x - src.x, dst.z - src.z);
 
+      // Hoạt ảnh bước chân / phi ngựa cho cả 5 lính trong đội hình
+      node.units.forEach((unit, idx) => {
+        const phase = nowTime * (node.isMounted ? 12 : 9.5) + idx * 0.9;
+        if (node.isMounted && unit.userData?.legs) {
+          unit.position.y = Math.abs(Math.sin(phase)) * 0.08;
+          for (const leg of unit.userData.legs) {
+            leg.rotation.x = Math.sin(phase + (leg.userData.phase || 0)) * 0.62;
+          }
+        } else if (unit.userData) {
+          unit.position.y = Math.abs(Math.sin(phase)) * 0.04;
+          if (unit.userData.leftLeg) unit.userData.leftLeg.rotation.x = Math.sin(phase) * 0.58;
+          if (unit.userData.rightLeg) unit.userData.rightLeg.rotation.x = -Math.sin(phase) * 0.58;
+          if (unit.userData.leftArm) unit.userData.leftArm.rotation.x = -Math.sin(phase) * 0.42;
+          if (unit.userData.rightArm) unit.userData.rightArm.rotation.x = Math.sin(phase) * 0.42;
+        }
+      });
+
       const rem = Math.max(0, (march.duration || 0) - (march.elapsed || 0));
       if (!node.label) {
         node.label = makeRoundedLabel(THREE, 190, 68);
-        node.label.sprite.scale.set(3.2, 1.15, 1);
-        node.label.sprite.position.set(0, 1.55, 0);
+        node.label.sprite.scale.set(3.4, 1.22, 1);
+        node.label.sprite.position.set(0, 1.9, 0);
         node.group.add(node.label.sprite);
       }
       paintMarchLabel(

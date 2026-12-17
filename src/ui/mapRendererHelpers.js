@@ -735,20 +735,6 @@ export function createFortressGroundBlend(THREE) {
   return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
 }
 
-// Realistic medieval stone citadel with octagonal/square ramparts, corner bastions, timber courtyard, and multi-tiered stone keep
-export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const flagCloths = [];
-  const lvl = Math.max(1, Math.floor(level || 1));
-
-  const darkStone = new THREE.MeshStandardMaterial({ color: '#4d4842', roughness: 0.92, metalness: 0.08 });
-  const weatheredStone = new THREE.MeshStandardMaterial({ color: '#787167', roughness: 0.86, metalness: 0.06 });
-  const slateRoof = new THREE.MeshStandardMaterial({ color: '#3b424c', roughness: 0.74, metalness: 0.14 });
-  const timberMat = new THREE.MeshStandardMaterial({ color: '#593d28', roughness: 0.88 });
-  const courtyardMat = new THREE.MeshStandardMaterial({ color: '#6b604e', roughness: 0.95 });
-
-  // Outer earthen & cobblestone motte (hillock base)
 // Realistic medieval stone citadel reusing shared materials & geometries for 60fps performance
 export function createFortress(THREE, owner, config, level, sharedMats, flagMat) {
   const root = new THREE.Group();

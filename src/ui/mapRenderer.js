@@ -597,7 +597,7 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   const oceanMaterial = new THREE.MeshBasicMaterial({ color: '#1d4b69' });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), oceanMaterial);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), oceanMaterial);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.34;
   scene.add(ground);
@@ -621,6 +621,25 @@ export function createMapRenderer(root, state, config, mode) {
       undefined,
       (error) => window.lib?.log?.(`Terrain texture unavailable: ${error.message}`)
     );
+  }
+  createIslandLayer(THREE, scene, { radiusX: 65.5, radiusZ: 64.5, y: -0.24, phase: 0.3, material: shallowWaterMat });
+  createIslandLayer(THREE, scene, { radiusX: 63.6, radiusZ: 62.6, y: -0.18, phase: 0.3, material: beachMaterial });
+  createIslandLayer(THREE, scene, { radiusX: 62.0, radiusZ: 61.0, y: -0.12, phase: 0.3, material: grassMaterial });
+
+  // Outer archipelago islands for a Million Lords-style coastal horizon
+  const outerIslands = [
+    { x: -72, z: -40, rx: 14, rz: 10, phase: 1.1 },
+    { x: 73, z: -36, rx: 15, rz: 11, phase: 2.3 },
+    { x: -69, z: 45, rx: 13, rz: 12, phase: 3.7 },
+    { x: 71, z: 43, rx: 16, rz: 11, phase: 4.9 }
+  ];
+  for (const isl of outerIslands) {
+    const shallow = createIslandLayer(THREE, scene, { radiusX: isl.rx + 2.2, radiusZ: isl.rz + 2.2, y: -0.25, phase: isl.phase, material: shallowWaterMat });
+    shallow.position.set(isl.x, -0.25, isl.z);
+    const beach = createIslandLayer(THREE, scene, { radiusX: isl.rx + 1.0, radiusZ: isl.rz + 1.0, y: -0.19, phase: isl.phase, material: beachMaterial });
+    beach.position.set(isl.x, -0.19, isl.z);
+    const grass = createIslandLayer(THREE, scene, { radiusX: isl.rx, radiusZ: isl.rz, y: -0.13, phase: isl.phase, material: grassMaterial });
+    grass.position.set(isl.x, -0.13, isl.z);
   }
   createIslandLayer(THREE, scene, { radiusX: 41.6, radiusZ: 41.4, y: -0.24, phase: 0.3, material: shallowWaterMat });
   createIslandLayer(THREE, scene, { radiusX: 40.4, radiusZ: 40.2, y: -0.18, phase: 0.3, material: beachMaterial });
@@ -973,7 +992,7 @@ export function createMapRenderer(root, state, config, mode) {
   const localScoutExpiry = new Map();
   let viewHeight = 22;
   const MIN_VIEW_HEIGHT = 11;
-  const MAX_VIEW_HEIGHT = 44;
+  const MAX_VIEW_HEIGHT = 54;
 
   let halfViewX = 12;
   let halfViewZ = 16;
@@ -2835,7 +2854,7 @@ export function createMapRenderer(root, state, config, mode) {
   }
 
   function clampCameraTarget() {
-    const maxOffset = Math.max(16, 42 - viewHeight * 0.45);
+    const maxOffset = Math.max(24, 66 - viewHeight * 0.42);
     const clampedX = Math.max(-maxOffset, Math.min(maxOffset, cameraTarget.x));
     const clampedZ = Math.max(-maxOffset, Math.min(maxOffset, cameraTarget.z));
     const diffX = clampedX - cameraTarget.x;

@@ -607,30 +607,41 @@ export function createIslandLayer(THREE, scene, { radiusX, radiusZ, y, phase = 0
 
 export function createTerritoryRegions(THREE, scene, territories, positionsMap, config) {
   const regions = new Map();
-  const radius = 5.4;
 
   for (const city of territories || []) {
     const wp = positionsMap.get(city.id) || worldPosition(city);
     const color = ownerColor(city.owner, config);
+
+    // Tự tính bán kính gọn gàng theo thành gần nhất để không chồng chéo thành mạng nhện
+    let nearestDist = Infinity;
+    for (const other of territories || []) {
+      if (other.id === city.id) continue;
+      const op = positionsMap.get(other.id) || worldPosition(other);
+      const d = Math.hypot(op.x - wp.x, op.z - wp.z);
+      if (d < nearestDist) nearestDist = d;
+    }
+    const radius = Number.isFinite(nearestDist)
+      ? Math.max(1.45, Math.min(2.55, nearestDist * 0.44))
+      : 2.0;
 
     const fillGeo = new THREE.CircleGeometry(radius, 8);
     fillGeo.rotateX(-Math.PI / 2);
     const fillMat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: city.owner === 'neutral' ? 0.05 : 0.14,
+      opacity: city.owner === 'neutral' ? 0.04 : 0.14,
       depthWrite: false
     });
     const fill = new THREE.Mesh(fillGeo, fillMat);
     fill.position.set(wp.x, -0.1, wp.z);
     scene.add(fill);
 
-    const ringGeo = new THREE.RingGeometry(radius - 0.12, radius, 8);
+    const ringGeo = new THREE.RingGeometry(radius - 0.1, radius, 8);
     ringGeo.rotateX(-Math.PI / 2);
     const borderMat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: city.owner === 'neutral' ? 0.28 : 0.62,
+      opacity: city.owner === 'neutral' ? 0.2 : 0.58,
       side: THREE.DoubleSide,
       depthWrite: false
     });
@@ -649,11 +660,11 @@ export function updateTerritoryRegionOwner(regions, cityId, owner, colorHex) {
   entry.owner = owner;
   if (entry.fillMat) {
     entry.fillMat.color.set(colorHex);
-    entry.fillMat.opacity = owner === 'neutral' ? 0.05 : 0.14;
+    entry.fillMat.opacity = owner === 'neutral' ? 0.04 : 0.14;
   }
   if (entry.borderMat) {
     entry.borderMat.color.set(colorHex);
-    entry.borderMat.opacity = owner === 'neutral' ? 0.28 : 0.62;
+    entry.borderMat.opacity = owner === 'neutral' ? 0.2 : 0.58;
   }
 }
 

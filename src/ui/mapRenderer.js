@@ -542,10 +542,37 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
   globeGroup.position.set(0, -16, 0);
   scene.add(globeGroup);
 
-  // ---------- Positions & Regions ----------
-  const positionsMap = new Map();
-  for (const city of state.territories) {
-    positionsMap.set(city.id, worldPosition(city));
+  // Tải ảnh nền vệ tinh island_terrain thay cho nền xanh dự phòng
+  let loadedTerrainTexture = null;
+  const islandAsset = window.lib?.getAsset?.('island_terrain');
+  if (islandAsset?.url) {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      islandAsset.url,
+      (tex) => {
+        if (disposed) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        loadedTerrainTexture = tex;
+        grassMaterial.map = tex;
+        grassMaterial.needsUpdate = true;
+        if (globeGroup.userData?.landMat) {
+          globeGroup.userData.landMat.map = tex;
+          globeGroup.userData.landMat.needsUpdate = true;
+        }
+        renderOnce(0);
+      },
+      undefined,
+      (err) => {
+        console.warn('Không tải được ảnh nền island_terrain, giữ nền dự phòng:', err);
+      }
+    );
   }
   const regions = createTerritoryRegions(THREE, scene, state.territories, positionsMap, config);
 
@@ -1177,6 +1204,7 @@ export function createMapRenderer(arg1, arg2, arg3, arg4, arg5) {
     oceanMaterial.dispose();
     grassMaterial.dispose();
     terrainTexture.dispose();
+    if (loadedTerrainTexture) loadedTerrainTexture.dispose();
     landmassGeo.dispose();
     canvasRenderer.dispose();
     hud.remove();

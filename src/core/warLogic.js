@@ -1170,10 +1170,12 @@ function applyFactionAttrition(state, factionId, armySize) {
 function runIncomeCycle(state) {
   const fedByFaction = new Map();
   const armySizes = new Map();
+  const playerCityCount = getFactionCount(state, PLAYER_FACTION);
   const playerArmySize = getPlayerTroopCount(state);
+  const playerFoodAvailable = (state.food || 0) + playerCityCount * BOT_FOOD_PER_CITY_PER_SECOND;
   const playerFoodRequired = Math.ceil(playerArmySize * FOOD_PER_SOLDIER_PER_SECOND);
-  const playerFed = state.food >= playerFoodRequired;
-  state.food = Math.max(0, state.food - playerFoodRequired);
+  const playerFed = playerFoodAvailable >= playerFoodRequired;
+  state.food = Math.max(0, playerFoodAvailable - playerFoodRequired);
   fedByFaction.set(PLAYER_FACTION, playerFed);
   armySizes.set(PLAYER_FACTION, playerArmySize);
 
